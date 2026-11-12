@@ -47,6 +47,7 @@ BeforeAll {
         function Get-CIPPFeatureFlag { @{ Enabled = $true } }
         function Write-LogMessage { }
         function Assert-CIPPMicrosoftHost { param($Uri) }
+        function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
         function Get-CippUserAgent { 'test' }
         function Get-CIPPTextReplacement { param($TenantFilter, $Text, [switch]$EscapeForJson) $Text }
         function Get-GraphToken { param($tenantid, $scope, $AsApp, $SkipCache, [switch]$UseCertificate) $Seen.Tokens.Add([string]$tenantid); @{ Authorization = 'Bearer stub' } }

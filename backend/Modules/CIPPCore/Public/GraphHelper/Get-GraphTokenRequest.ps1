@@ -42,7 +42,10 @@ function Get-GraphTokenRequest {
     #get directtenants directly from table, avoid get-tenants due to performance issues
     $TenantsTable = Get-CippTable -tablename 'Tenants'
     $Filter = "PartitionKey eq 'Tenants' and delegatedPrivilegeStatus eq 'directTenant'"
-    $ClientType = Get-CIPPAzDataTableEntity @TenantsTable -Filter $Filter | Where-Object { $_.customerId -eq $tenantid -or $_.defaultDomainName -eq $tenantid }
+    $DirectTenantRows = Get-CIPPAzDataTableEntity @TenantsTable -Filter $Filter
+    $ClientType = $DirectTenantRows | Where-Object { $_.customerId -eq $tenantid -or $_.defaultDomainName -eq $tenantid }
+    # Gov direct tenants may be addressed by initialDomainName; keep in sync with Get-CIPPTenantRequestCloud.
+    if (-not $ClientType) { $ClientType = $DirectTenantRows | Where-Object { $_.initialDomainName -and $_.initialDomainName -eq $tenantid -and $_.cloudEnvironment -and $_.cloudEnvironment -cne 'Commercial' } }
     if ($tenantid -ne $env:TenantID -and $clientType.delegatedPrivilegeStatus -eq 'directTenant') {
         Write-Information "Using direct tenant refresh token for $($clientType.customerId)"
         $ClientRefreshToken = Get-Item -Path "env:\$($clientType.customerId)" -ErrorAction SilentlyContinue
@@ -129,5 +132,5 @@ function Get-GraphTokenRequest {
         if ($UseCertificate -eq $true) { $GrantType = "${GrantType}_certificate" }
         [CIPP.CIPPTokenCache]::BuildKey([string]$tenantid, [string]$scope, [bool]$asApp, $CacheClientId, $GrantType)
     }
-    @{ Body = $AuthBody; CacheKey = $CacheKey }
+    @{ Body = $AuthBody; CacheKey = $CacheKey; ClientType = $ClientType }
 }
