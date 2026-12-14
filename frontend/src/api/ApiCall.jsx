@@ -7,6 +7,10 @@ import { buildVersionedHeaders } from "../utils/cippVersion";
 import { impersonationCacheParams } from "../utils/impersonation";
 import { isMultiTenantScope } from "../utils/tenant-selection";
 
+// _env keeps both response shapes apart in the response cache, which keys on the URL and not on headers.
+const envelopeHeaders = (envelope) => (envelope ? { "X-CIPP-Envelope": "1" } : {});
+const envelopeParams = (envelope) => (envelope ? { _env: "1" } : {});
+
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wildcardToRegExp = (pattern) =>
   new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`);
@@ -61,6 +65,7 @@ export function ApiGetCall(props) {
     refetchInterval = false,
     responseType = "json",
     convertToDataUrl = false,
+    envelope = false,
   } = props;
   const queryClient = useQueryClient();
   const dispatch = useDispatch();
@@ -104,8 +109,8 @@ export function ApiGetCall(props) {
           try {
             const response = await axios.get(url, {
               signal: signal,
-              params: { ...element, ...impersonationCacheParams() },
-              headers: await buildVersionedHeaders(),
+              params: { ...element, ...impersonationCacheParams(), ...envelopeParams(envelope) },
+              headers: await buildVersionedHeaders(envelopeHeaders(envelope)),
               cippQueryKey: queryKey,
             });
             results.push(response.data);
@@ -150,8 +155,8 @@ export function ApiGetCall(props) {
       } else {
         const response = await axios.get(url, {
           signal: url === "/api/tenantFilter" ? null : signal,
-          params: { ...data, ...impersonationCacheParams() },
-          headers: await buildVersionedHeaders(),
+          params: { ...data, ...impersonationCacheParams(), ...envelopeParams(envelope) },
+          headers: await buildVersionedHeaders(envelopeHeaders(envelope)),
           responseType: responseType,
           cippQueryKey: queryKey,
         });
@@ -211,7 +216,7 @@ export function ApiGetCall(props) {
   return queryInfo;
 }
 
-export function ApiPostCall({ relatedQueryKeys, onResult }) {
+export function ApiPostCall({ relatedQueryKeys, onResult, envelope = false }) {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
@@ -221,7 +226,9 @@ export function ApiPostCall({ relatedQueryKeys, onResult }) {
         // A failed primary request throws as usual and nothing else is sent. Once it has
         // succeeded, a failed follow-up is reported next to it rather than raised, so the
         // primary's results are never hidden behind a follow-up error.
-        const primary = await axios.post(url, data, { headers: await buildVersionedHeaders() });
+        const primary = await axios.post(url, data, {
+          headers: await buildVersionedHeaders(envelopeHeaders(envelope)),
+        });
         if (onResult) {
           onResult(primary.data);
         }
@@ -229,7 +236,7 @@ export function ApiPostCall({ relatedQueryKeys, onResult }) {
         for (const followUp of followUps) {
           try {
             const response = await axios.post(followUp.url, followUp.data, {
-              headers: await buildVersionedHeaders(),
+              headers: await buildVersionedHeaders(envelopeHeaders(envelope)),
             });
             results.push(response.data);
           } catch (error) {
@@ -247,7 +254,7 @@ export function ApiPostCall({ relatedQueryKeys, onResult }) {
           let element = data[i];
           try {
             const response = await axios.post(url, element, {
-              headers: await buildVersionedHeaders(),
+              headers: await buildVersionedHeaders(envelopeHeaders(envelope)),
             });
             results.push(response.data);
             if (onResult) {
@@ -264,9 +271,10 @@ export function ApiPostCall({ relatedQueryKeys, onResult }) {
         return results;
       } else {
         // A Blob body (raw file block) is sent as its own type, not the JSON default.
-        const headers = await buildVersionedHeaders(
-          data instanceof Blob ? { "Content-Type": data.type || "application/octet-stream" } : {},
-        );
+        const headers = await buildVersionedHeaders({
+          ...envelopeHeaders(envelope),
+          ...(data instanceof Blob ? { "Content-Type": data.type || "application/octet-stream" } : {}),
+        });
         const response = await axios.post(url, data, { headers });
         if (onResult) {
           onResult(response.data); // Emit each result as it arrives
@@ -332,6 +340,7 @@ export function ApiGetCallWithPagination({
   data,
   toast = false,
   waiting = true,
+  envelope = false,
 }) {
   const dispatch = useDispatch();
   const queryClient = useQueryClient();
@@ -371,8 +380,8 @@ export function ApiGetCallWithPagination({
     queryFn: async ({ pageParam = null, signal }) => {
       const response = await axios.get(url, {
         signal: signal,
-        params: { ...data, ...pageParam, ...impersonationCacheParams() },
-        headers: await buildVersionedHeaders(),
+        params: { ...data, ...pageParam, ...impersonationCacheParams(), ...envelopeParams(envelope) },
+        headers: await buildVersionedHeaders(envelopeHeaders(envelope)),
         cippQueryKey: queryKey,
       });
       return response.data;
