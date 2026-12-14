@@ -56,19 +56,19 @@ function New-CippCoreRequest {
                     Body       = (@{ jsonrpc = '2.0'; id = $null; error = @{ code = -32001; message = 'The MCP Server feature is disabled on this CIPP instance. Enable it in CIPP > Application Settings > Features.' } } | ConvertTo-Json -Compress)
                 })
         }
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::ServiceUnavailable
                 Body       = "This feature has been disabled: $($DisabledEndpoint.Description)"
-            })
+            }))
     }
 
     # Block all API calls except /api/me when subscription has ended
     if ([System.Environment]::GetEnvironmentVariable('cipp_hosted_subscription_ended') -and $Request.Params.CIPPEndpoint -ne 'me') {
         $HttpTotalStopwatch.Stop()
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::Forbidden
                 Body       = 'Your CIPP subscription has ended. Access to this instance is no longer available.'
-            })
+            }))
     }
 
     # The stored frontend version is kept in the process environment, shared by every worker, so a client on that version costs no table read
@@ -97,24 +97,24 @@ function New-CippCoreRequest {
     $BodyTenantFilter = foreach ($Value in @($Request.Body.tenantFilter)) { if ($Value) { $Value; break } }
     $BodyTenantFilter = [string]($BodyTenantFilter.value ?? $BodyTenantFilter)
     if ([string]$Request.Query.tenantFilter -like 'group:*' -or $BodyTenantFilter -like 'group:*') {
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::BadRequest
                 Body       = 'Send a tenant group as tenantGroup, not tenantFilter.'
-            })
+            }))
     }
     $TenantGroup = $Request.Query.tenantGroup ?? $(foreach ($Value in @($Request.Body.tenantGroup)) { if ($Value) { $Value; break } })
     if ($TenantGroup) {
         if (@($FeatureFlags).Where({ $_.Id -eq 'TenantGroupSelector' -and -not $_.Enabled }).Count) {
-            return ([HttpResponseContext]@{
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                     StatusCode = [HttpStatusCode]::BadRequest
                     Body       = 'Tenant group selection is turned off. Enable it in Application Settings > Features.'
-                })
+                }))
         }
         if ($Request.Query.tenantFilter -or $BodyTenantFilter) {
-            return ([HttpResponseContext]@{
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                     StatusCode = [HttpStatusCode]::BadRequest
                     Body       = 'Send tenantFilter or tenantGroup, not both.'
-                })
+                }))
         }
         $Query = @{}
         if ($Request.Query -is [System.Collections.IDictionary]) {
@@ -169,10 +169,10 @@ function New-CippCoreRequest {
                     foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
                     Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
                 }
-                return ([HttpResponseContext]@{
+                return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                         StatusCode = if ($_.Exception -is [System.ArgumentException]) { [HttpStatusCode]::BadRequest } else { [HttpStatusCode]::Forbidden }
                         Body       = $_.Exception.Message
-                    })
+                    }))
             }
             $swTenants = [System.Diagnostics.Stopwatch]::StartNew()
             # The @() wrap is load-bearing: a scope-only call can return an empty list (a
@@ -283,7 +283,7 @@ function New-CippCoreRequest {
                 foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
                 Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
             }
-            return $HttpResponse
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response $HttpResponse)
         } else {
             $HttpTotalStopwatch.Stop()
             $HttpTimings['Total'] = $HttpTotalStopwatch.Elapsed.TotalMilliseconds
@@ -292,10 +292,10 @@ function New-CippCoreRequest {
                 foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
                 Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
             }
-            return ([HttpResponseContext]@{
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                     StatusCode = [HttpStatusCode]::NotFound
                     Body       = 'Endpoint not found'
-                })
+                }))
         }
     } else {
         $HttpTotalStopwatch.Stop()
@@ -305,9 +305,9 @@ function New-CippCoreRequest {
             foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
             Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
         }
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::PreconditionFailed
                 Body       = 'Request not processed'
-            })
+            }))
     }
 }

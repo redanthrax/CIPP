@@ -26,6 +26,7 @@ BeforeAll {
         $script:CippGroupsVisibleByTenantStorage = [pscustomobject]@{ Value = $null }
         . $Path
         . (Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Path))) 'Get-CippErrorStatusCode.ps1')
+        . (Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Path))) 'ConvertTo-CippResponseEnvelope.ps1')
         Export-ModuleMember -Function New-CippCoreRequest
     }
     $null = New-Module -Name OomHintHttp -ScriptBlock {

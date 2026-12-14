@@ -33,6 +33,7 @@ BeforeAll {
         $script:CippGroupsVisibleByTenantStorage = [pscustomobject]@{ Value = $null }
         . (Join-Path $Root 'Entrypoints/HTTP Functions/New-CippCoreRequest.ps1')
         . (Join-Path $Root 'Get-CippErrorStatusCode.ps1')
+        . (Join-Path $Root 'ConvertTo-CippResponseEnvelope.ps1')
         $script:TestAllowedTenants = @('AllTenants')
         function Set-TestAllowedTenants { param($Value) $script:TestAllowedTenants = $Value }
         Export-ModuleMember -Function New-CippCoreRequest, Get-TestScope, Get-TestGroupScope, Set-TestAllowedTenants, Set-TestAllowedGroups, Set-TestFlags
