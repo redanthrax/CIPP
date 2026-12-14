@@ -71,7 +71,8 @@ $Offences = foreach ($File in Get-ChildItem -Path $EntrypointRoot -Filter 'Invok
     $Endpoint = $File.BaseName
     if ($Endpoint -match $ExemptPattern) { continue }
     $Ast = [Parser]::ParseFile($File.FullName, [ref]$null, [ref]$null)
-    $IsList = $Endpoint.StartsWith('Invoke-List', [System.StringComparison]::OrdinalIgnoreCase)
+    $IsView = $Endpoint.StartsWith('Invoke-ListView', [System.StringComparison]::OrdinalIgnoreCase)
+    $IsList = -not $IsView -and $Endpoint.StartsWith('Invoke-List', [System.StringComparison]::OrdinalIgnoreCase)
 
     $Assignments = @{}
     foreach ($Assign in $Ast.FindAll({ param($N) $N -is [AssignmentStatementAst] -and $N.Left -is [VariableExpressionAst] }, $true)) {
@@ -125,12 +126,14 @@ $Offences = foreach ($File in Get-ChildItem -Path $EntrypointRoot -Filter 'Invok
         }
     }
 
-    foreach ($Member in $Ast.FindAll({
+    if (-not $IsView) {
+        foreach ($Member in $Ast.FindAll({
                 param($N)
                 $N -is [MemberExpressionAst] -and $N.Member.Extent.Text -in 'value', 'label' -and
                 $N.Expression.Extent.Text -match '^\$Request\.Body\.\w+$'
             }, $true)) {
-        ConvertTo-Offence 'PickerRequestField' $Endpoint $Member
+            ConvertTo-Offence 'PickerRequestField' $Endpoint $Member
+        }
     }
 
     if (-not $IsList) { continue }

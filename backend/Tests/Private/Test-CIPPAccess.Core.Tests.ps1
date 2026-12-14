@@ -145,6 +145,15 @@ Describe 'Test-CIPPAccess APIClient branch' {
             Should -Throw -ExpectedMessage '*does not have the required permission*'
     }
 
+    It 'refuses a ListView endpoint for any API client' {
+        Mock -CommandName Get-CippApiClient -MockWith {
+            [pscustomobject]@{ AppName = 'App'; Role = @('admin'); IPRange = @('Any') }
+        }
+        { Test-CIPPAccess -Request (New-ApiClientRequest -CIPPEndpoint 'ListViewUserOverview') } |
+            Should -Throw -ExpectedMessage '*serves the CIPP frontend only*'
+        Should -Invoke -CommandName Get-CippApiClient -Times 0
+    }
+
     It 'known client with IPRange Any is allowed through the IP gate' {
         Mock -CommandName Get-CippApiClient -MockWith {
             [pscustomobject]@{ AppName = 'App'; Role = @('somerole'); IPRange = @('Any') }

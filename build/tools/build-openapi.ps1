@@ -2204,7 +2204,7 @@ if ($null -eq $HelperIndex) {
     # make -Check fail for reasons that have nothing to do with the endpoints
     Write-Host "No shared modules found at '$ModulesPath'; documenting only what the entrypoints read directly."
 }
-$Files = @(Get-ChildItem -Path $RootPath -Filter 'Invoke-*.ps1' -Recurse -File | Sort-Object FullName)
+$Files = @(Get-ChildItem -Path $RootPath -Filter 'Invoke-*.ps1' -Recurse -File | Sort-Object FullName).Where({ $_.BaseName -notlike 'Invoke-ListView*' })
 if ($Endpoint) {
     $Files = @($Files | Where-Object { $_.BaseName -eq "Invoke-$Endpoint" })
     if ($Files.Count -eq 0) { throw "No entrypoint file found for endpoint '$Endpoint'." }

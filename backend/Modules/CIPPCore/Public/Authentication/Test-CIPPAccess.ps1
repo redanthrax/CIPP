@@ -108,6 +108,9 @@ function Test-CIPPAccess {
 
     if ($Request.Headers.'x-ms-client-principal-idp' -eq 'aad' -and $Request.Headers.'x-ms-client-principal-name' -match '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
         $Type = 'APIClient'
+        if ([string]$Request.Params.CIPPEndpoint -like 'ListView*') {
+            throw "$($Request.Params.CIPPEndpoint) serves the CIPP frontend only. Use the matching List endpoint instead."
+        }
         $swApiClient = [System.Diagnostics.Stopwatch]::StartNew()
         # Direct API Access
         $IPAddress = Get-CippRequestIPAddress -Request $Request
