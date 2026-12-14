@@ -104,12 +104,16 @@ Describe 'MCP tool result normalisation' {
             $Result.content[0].text | Should -Be 'just a string'
         }
 
-        It 'does NOT unwrap an object carrying other keys alongside Results' {
-            # unwrapping here would silently discard Severity
-            $Result = Invoke-ToolResult -Body @{ Results = 'done'; Severity = 'Warn' }
-            $Payload = $Result.content[0].text | ConvertFrom-Json
-            $Payload.Results | Should -Be 'done'
-            $Payload.Severity | Should -Be 'Warn'
+        It 'unwraps Results and moves other keys into the metadata block' {
+            $Result = Invoke-ToolResult -Body @{ Results = @('done'); Severity = 'Warn'; Metadata = @{ nextLink = 'p2' } }
+            @($Result.content[0].text | ConvertFrom-Json) | Should -Be @('done')
+            $Result.content[1].text | Should -Match '"Severity":"Warn"'
+            $Result.content[1].text | Should -Match '"nextLink":"p2"'
+        }
+
+        It 'asks the router for the standard response format' {
+            $null = Invoke-ToolResult -Body @{ Results = @() }
+            $script:CapturedRequest.Headers['X-CIPP-Envelope'] | Should -Be '1'
         }
     }
 
@@ -145,6 +149,12 @@ Describe 'MCP tool result normalisation' {
             $Result = Invoke-ToolResult -Body @{ Results = "The 'Action' parameter is required." } -StatusCode 400
             $Result.isError | Should -BeTrue
             $Result.content[0].text | Should -Match 'Action'
+        }
+
+        It 'returns error messages as plain text, one per line' {
+            $Body = @{ Results = @(@{ resultText = 'UPN is required'; state = 'error' }, @{ resultText = 'Tenant not found'; state = 'error' }) }
+            $Result = Invoke-ToolResult -Body $Body -StatusCode 400
+            $Result.content[0].text | Should -Be "UPN is required`nTenant not found"
         }
 
         It 'flags 4xx and 5xx as errors and 2xx as success' {
