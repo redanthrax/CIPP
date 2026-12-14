@@ -41,6 +41,19 @@ function Set-FixtureUser {
 }
 '@
 
+    Set-Content -Path (Join-Path $AreaDir 'Invoke-ListViewThings.ps1') -Value @'
+function Invoke-ListViewThings {
+    <#
+    .FUNCTIONALITY
+        Entrypoint
+    .ROLE
+        Identity.User.Read
+    #>
+    param($Request, $TriggerMetadata)
+    $TenantFilter = $Request.Query.tenantFilter
+}
+'@
+
     # The reported bug, reduced: the backend reads .value off the field, so the
     # documented type has to be an object. A bare string resolves to $null and the
     # endpoint silently does nothing.
@@ -298,6 +311,10 @@ Describe 'endpoint discovery' {
 
     It 'excludes functions that are not entrypoints' {
         $script:Spec.paths.Keys | Should -Not -Contain '/api/NotAnEndpoint'
+    }
+
+    It 'excludes ListView endpoints, which serve the frontend only' {
+        $script:Spec.paths.Keys | Should -Not -Contain '/api/ListViewThings'
     }
 
     It 'carries the .ROLE through as x-cipp-role' {

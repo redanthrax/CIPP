@@ -113,6 +113,7 @@ export const CippApiDialog = (props) => {
 
   const actionPostRequest = ApiPostCall({
     urlFromData: true,
+    envelope: api?.envelope === true,
     relatedQueryKeys: relatedQueryKeys ?? api.relatedQueryKeys ?? title,
     bulkRequest: api.multiPost === false,
     onResult: (result, meta) => {
@@ -123,6 +124,7 @@ export const CippApiDialog = (props) => {
 
   const actionGetRequest = ApiGetCall({
     ...getRequestInfo,
+    envelope: api?.envelope === true,
     relatedQueryKeys: relatedQueryKeys ?? api.relatedQueryKeys ?? title,
     bulkRequest: api.multiPost === false,
     onResult: (result, meta) => {

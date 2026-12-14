@@ -56,19 +56,19 @@ function New-CippCoreRequest {
                     Body       = (@{ jsonrpc = '2.0'; id = $null; error = @{ code = -32001; message = 'The MCP Server feature is disabled on this CIPP instance. Enable it in CIPP > Application Settings > Features.' } } | ConvertTo-Json -Compress)
                 })
         }
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::ServiceUnavailable
                 Body       = "This feature has been disabled: $($DisabledEndpoint.Description)"
-            })
+            }))
     }
 
     # Block all API calls except /api/me when subscription has ended
     if ([System.Environment]::GetEnvironmentVariable('cipp_hosted_subscription_ended') -and $Request.Params.CIPPEndpoint -ne 'me') {
         $HttpTotalStopwatch.Stop()
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::Forbidden
                 Body       = 'Your CIPP subscription has ended. Access to this instance is no longer available.'
-            })
+            }))
     }
 
     # The stored frontend version is kept in the process environment, shared by every worker, so a client on that version costs no table read
@@ -97,24 +97,24 @@ function New-CippCoreRequest {
     $BodyTenantFilter = foreach ($Value in @($Request.Body.tenantFilter)) { if ($Value) { $Value; break } }
     $BodyTenantFilter = [string]($BodyTenantFilter.value ?? $BodyTenantFilter)
     if ([string]$Request.Query.tenantFilter -like 'group:*' -or $BodyTenantFilter -like 'group:*') {
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::BadRequest
                 Body       = 'Send a tenant group as tenantGroup, not tenantFilter.'
-            })
+            }))
     }
     $TenantGroup = $Request.Query.tenantGroup ?? $(foreach ($Value in @($Request.Body.tenantGroup)) { if ($Value) { $Value; break } })
     if ($TenantGroup) {
         if (@($FeatureFlags).Where({ $_.Id -eq 'TenantGroupSelector' -and -not $_.Enabled }).Count) {
-            return ([HttpResponseContext]@{
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                     StatusCode = [HttpStatusCode]::BadRequest
                     Body       = 'Tenant group selection is turned off. Enable it in Application Settings > Features.'
-                })
+                }))
         }
         if ($Request.Query.tenantFilter -or $BodyTenantFilter) {
-            return ([HttpResponseContext]@{
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                     StatusCode = [HttpStatusCode]::BadRequest
                     Body       = 'Send tenantFilter or tenantGroup, not both.'
-                })
+                }))
         }
         $Query = @{}
         if ($Request.Query -is [System.Collections.IDictionary]) {
@@ -169,10 +169,10 @@ function New-CippCoreRequest {
                     foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
                     Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
                 }
-                return ([HttpResponseContext]@{
+                return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                         StatusCode = if ($_.Exception -is [System.ArgumentException]) { [HttpStatusCode]::BadRequest } else { [HttpStatusCode]::Forbidden }
                         Body       = $_.Exception.Message
-                    })
+                    }))
             }
             $swTenants = [System.Diagnostics.Stopwatch]::StartNew()
             # The @() wrap is load-bearing: a scope-only call can return an empty list (a
@@ -213,6 +213,55 @@ function New-CippCoreRequest {
                 Write-Debug "Access: $Access"
                 Write-LogMessage -headers $Request.Headers -API $Request.Params.CIPPEndpoint -message 'Accessed this API' -Sev 'Debug'
                 if ($Access) {
+                    if ([string]$Request.Headers.'X-CIPP-Envelope' -eq '1' -and $Request.Body -and $Request.Body -isnot [string] -and $Request.Body -isnot [array]) {
+                        # Requests in the standard format send plain values; endpoints still read picker fields as $Field.value
+                        if (-not $script:CippPickerFields) {
+                            $PickerJson = [System.Environment]::GetEnvironmentVariable('CIPP_PICKER_FIELDS')
+                            $SpecPath = Join-Path $env:CIPPRootPath 'Config/openapi.json'
+                            if (-not $PickerJson -and [System.IO.File]::Exists($SpecPath)) {
+                                $PickerMap = @{}
+                                $SpecStream = [System.IO.File]::OpenRead($SpecPath)
+                                try {
+                                    $Spec = [System.Text.Json.JsonDocument]::Parse($SpecStream)
+                                    foreach ($Path in $Spec.RootElement.GetProperty('paths').EnumerateObject()) {
+                                        $Schema = [System.Text.Json.JsonElement]::new()
+                                        if (-not ($Path.Value.TryGetProperty('post', [ref]$Schema) -and $Schema.TryGetProperty('requestBody', [ref]$Schema) -and
+                                                $Schema.TryGetProperty('content', [ref]$Schema) -and $Schema.TryGetProperty('application/json', [ref]$Schema) -and
+                                                $Schema.TryGetProperty('schema', [ref]$Schema) -and $Schema.TryGetProperty('properties', [ref]$Schema))) { continue }
+                                        $Fields = @{}
+                                        foreach ($Property in $Schema.EnumerateObject()) {
+                                            $Ref = [System.Text.Json.JsonElement]::new()
+                                            $Items = [System.Text.Json.JsonElement]::new()
+                                            if ($Property.Value.TryGetProperty('$ref', [ref]$Ref) -and $Ref.GetString() -eq '#/components/schemas/LabelValue') {
+                                                $Fields[$Property.Name] = 'one'
+                                            } elseif ($Property.Value.TryGetProperty('items', [ref]$Items) -and $Items.TryGetProperty('$ref', [ref]$Ref) -and $Ref.GetString() -eq '#/components/schemas/LabelValue') {
+                                                $Fields[$Property.Name] = 'many'
+                                            }
+                                        }
+                                        if ($Fields.Count) { $PickerMap[$Path.Name.Substring(5)] = $Fields }
+                                    }
+                                    $Spec.Dispose()
+                                } finally {
+                                    $SpecStream.Dispose()
+                                }
+                                $PickerJson = ConvertTo-Json -InputObject $PickerMap -Depth 3 -Compress
+                                [System.Environment]::SetEnvironmentVariable('CIPP_PICKER_FIELDS', $PickerJson)
+                            }
+                            $script:CippPickerFields = if ($PickerJson) { ConvertFrom-Json -InputObject $PickerJson -AsHashtable } else { @{} }
+                        }
+                        $PickerFields = $script:CippPickerFields[[string]$Request.Params.CIPPEndpoint]
+                        foreach ($Name in @($PickerFields.Keys)) {
+                            $Value = $Request.Body.$Name
+                            if ($null -eq $Value) { continue }
+                            $Wrapped = if ($Value -is [string] -or $Value -is [valuetype]) {
+                                if ($PickerFields[$Name] -eq 'many') { , @(@{ value = $Value }) } else { @{ value = $Value } }
+                            } elseif ($PickerFields[$Name] -eq 'many' -and $Value -is [System.Collections.IEnumerable] -and $Value -isnot [System.Collections.IDictionary]) {
+                                , @(foreach ($Item in $Value) { if ($Item -is [string] -or $Item -is [valuetype]) { @{ value = $Item } } else { $Item } })
+                            }
+                            if ($null -eq $Wrapped) { continue }
+                            if ($Request.Body -is [System.Collections.IDictionary]) { $Request.Body[$Name] = $Wrapped } else { $Request.Body.$Name = $Wrapped }
+                        }
+                    }
                     # Prepare telemetry metadata for HTTP API call
                     $metadata = @{
                         Endpoint     = $Request.Params.CIPPEndpoint
@@ -283,7 +332,7 @@ function New-CippCoreRequest {
                 foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
                 Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
             }
-            return $HttpResponse
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response $HttpResponse)
         } else {
             $HttpTotalStopwatch.Stop()
             $HttpTimings['Total'] = $HttpTotalStopwatch.Elapsed.TotalMilliseconds
@@ -292,10 +341,10 @@ function New-CippCoreRequest {
                 foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
                 Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
             }
-            return ([HttpResponseContext]@{
+            return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                     StatusCode = [HttpStatusCode]::NotFound
                     Body       = 'Endpoint not found'
-                })
+                }))
         }
     } else {
         $HttpTotalStopwatch.Stop()
@@ -305,9 +354,9 @@ function New-CippCoreRequest {
             foreach ($Key in ($HttpTimings.Keys | Sort-Object)) { $HttpTimingsRounded[$Key] = [math]::Round($HttpTimings[$Key], 2) }
             Write-Debug "#### HTTP Request Timings #### $($HttpTimingsRounded | ConvertTo-Json -Compress)"
         }
-        return ([HttpResponseContext]@{
+        return (ConvertTo-CippResponseEnvelope -Request $Request -Response ([HttpResponseContext]@{
                 StatusCode = [HttpStatusCode]::PreconditionFailed
                 Body       = 'Request not processed'
-            })
+            }))
     }
 }

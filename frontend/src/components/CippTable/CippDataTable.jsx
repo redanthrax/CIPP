@@ -899,6 +899,9 @@ export const CippDataTable = (props) => {
     ? `${baseQueryKey}-${graphFilterData.name}`
     : baseQueryKey
   const queryClient = useQueryClient()
+  // A nested dataKey such as 'Results.Suggestions' would no longer resolve once Results is an array.
+  const envelope = /^\/api\/List/i.test(api?.url ?? '') && (!api?.dataKey || api.dataKey === 'Results')
+  const dataKey = envelope ? 'Results' : api?.dataKey
   const getRequestData = ApiGetCallWithPagination({
     url: api.url,
     data: {
@@ -912,6 +915,7 @@ export const CippDataTable = (props) => {
     },
     queryKey: requestQueryKey,
     waiting: waitingBool,
+    envelope,
   })
 
   useEffect(() => {
@@ -1028,7 +1032,7 @@ export const CippDataTable = (props) => {
       }
 
       const combinedResults = allPages.flatMap((page) => {
-        const nestedData = getNestedValue(page, api.dataKey)
+        const nestedData = getNestedValue(page, dataKey)
         if (nestedData !== undefined) {
           return nestedData
         }
@@ -1062,7 +1066,7 @@ export const CippDataTable = (props) => {
     getRequestData.hasNextPage,
     getRequestData.isFetchNextPageError,
     pagingStopped,
-    api.dataKey,
+    dataKey,
     queryKey,
     dataFilter,
     dataMap,

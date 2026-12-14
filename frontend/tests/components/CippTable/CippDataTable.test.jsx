@@ -1160,6 +1160,37 @@ describe('CippDataTable AllTenants Graph paging', () => {
   })
 })
 
+describe('CippDataTable standard response format', () => {
+  const sentOptions = (tableApi) => {
+    ApiGetCallWithPagination.mockClear()
+    renderWithProviders(<CippDataTable api={tableApi} noCard />)
+    return ApiGetCallWithPagination.mock.calls.find(([opts]) => opts.url === tableApi.url)[0]
+  }
+
+  it.each([
+    ['a List endpoint with no dataKey', { url: '/api/ListUsers' }, true],
+    ['a List endpoint reading Results', { url: '/api/ListLogs', dataKey: 'Results' }, true],
+    ['a nested dataKey', { url: '/api/ListAlerts', dataKey: 'Results.Suggestions' }, false],
+    ['a non-List endpoint', { url: '/api/ExecListAppId' }, false],
+  ])('asks for it for %s: %s', (_, tableApi, expected) => {
+    expect(sentOptions(tableApi).envelope).toBe(expected)
+  })
+
+  it('reads rows from Results when the page sets no dataKey', async () => {
+    const original = api.paginated
+    const listResult = paginatedResult(basicData)
+    api.paginated = (opts) => (opts?.url === '/api/ListUsers' ? { ...listResult } : idlePaginated)
+    try {
+      renderWithProviders(
+        <CippDataTable api={{ url: '/api/ListUsers' }} simpleColumns={['displayName']} noCard />
+      )
+      expect(await screen.findByText('1-3 of 3')).toBeInTheDocument()
+    } finally {
+      api.paginated = original
+    }
+  })
+})
+
 describe('CippDataTable streamed pages', () => {
   const page = (from, count, nextLink) => ({
     Results: Array.from({ length: count }, (_, i) => ({ displayName: `User ${from + i}` })),

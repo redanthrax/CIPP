@@ -9,10 +9,9 @@ function Invoke-CippMcpApiRequest {
         with 'X-CIPP-Origin: mcp' so model-initiated calls are distinguishable in logs.
         Returns an MCP tool result object ({ content, isError }). Not an HTTP entrypoint.
 
-        Successful responses are normalised to one shape: a { Results, Metadata } envelope is
-        unwrapped to its payload so every tool answers with its data at the top level, and any
-        non-empty Metadata (the paging cursor) is returned as a second content block. Bare
-        arrays and single objects pass through unchanged, as do errors.
+        The request asks for the standard { Results, Metadata } response. Results is unwrapped so
+        every tool answers with its data at the top level; Metadata and any other keys are returned
+        as a second content block. An error answers with its messages as plain text.
     .FUNCTIONALITY
         Internal
     #>
@@ -58,6 +57,7 @@ function Invoke-CippMcpApiRequest {
     # Clone caller headers (preserves the EasyAuth principal) and tag the origin for auditing.
     $Headers = ConvertTo-CippMcpHashtable -InputObject $Request.Headers
     $Headers['X-CIPP-Origin'] = 'mcp'
+    $Headers['X-CIPP-Envelope'] = '1'
 
     $Query = @{}
     $Body = @{}
@@ -84,37 +84,35 @@ function Invoke-CippMcpApiRequest {
     $ResultBody = $Response.Body
     $Metadata = $null
 
-    # CIPP answers in three shapes: a bare array (most list endpoints), a { Results, Metadata }
-    # envelope, or a single object. Nothing in the tool contract says which, so a caller would
-    # have to read the PowerShell to know whether the data is at the top level or inside
-    # .Results. The envelope is unwrapped here, at the MCP boundary only - the HTTP responses
-    # are untouched, because CippApiResults on the frontend renders the envelope directly and
-    # every existing caller depends on that shape.
-    #
-    # Errors keep their envelope: there the message *is* the payload.
-    if (-not $IsError -and $null -ne $ResultBody -and $ResultBody -isnot [string]) {
-        $Keys = if ($ResultBody -is [System.Collections.IDictionary]) {
-            @($ResultBody.Keys | ForEach-Object { [string]$_ })
-        } elseif ($ResultBody -is [System.Management.Automation.PSCustomObject]) {
-            @($ResultBody.PSObject.Properties.Name)
-        } else {
-            @()
-        }
-
-        # Only a pure envelope is unwrapped. An object carrying other keys alongside Results
-        # would lose them, so it is passed through exactly as the endpoint returned it.
-        $Extra = @($Keys | Where-Object { $_ -notin @('Results', 'Result', 'Metadata') })
-        if ($Keys.Count -gt 0 -and $Extra.Count -eq 0) {
-            $PayloadKey = @('Results', 'Result') | Where-Object { $Keys -contains $_ } | Select-Object -First 1
-            if ($PayloadKey) {
-                if ($ResultBody -is [System.Collections.IDictionary]) {
-                    $Metadata = $ResultBody['Metadata']
-                    $ResultBody = $ResultBody[$PayloadKey]
-                } else {
-                    $Metadata = $ResultBody.Metadata
-                    $ResultBody = $ResultBody.$PayloadKey
-                }
+    $Keys = if ($ResultBody -is [System.Collections.IDictionary]) {
+        @($ResultBody.PSBase.Keys)
+    } elseif ($ResultBody -is [System.Management.Automation.PSCustomObject]) {
+        @($ResultBody.PSObject.Properties.Name)
+    } else {
+        @()
+    }
+    $PayloadKey = foreach ($Key in $Keys) { if ($Key -in 'Results', 'Result') { $Key; break } }
+    if ($PayloadKey) {
+        $Extras = [ordered]@{}
+        foreach ($Key in $Keys) {
+            if ($Key -eq $PayloadKey) { continue }
+            $Value = $ResultBody.$Key
+            if ($Key -ne 'Metadata') {
+                $Extras[$Key] = $Value
+            } elseif ($Value -is [System.Collections.IDictionary]) {
+                foreach ($Name in $Value.PSBase.Keys) { $Extras[$Name] = $Value[$Name] }
+            } elseif ($Value -is [System.Management.Automation.PSCustomObject]) {
+                foreach ($Property in $Value.PSObject.Properties) { $Extras[$Property.Name] = $Property.Value }
+            } elseif (-not [string]::IsNullOrWhiteSpace([string]$Value)) {
+                $Extras['Metadata'] = $Value
             }
+        }
+        if ($Extras.Count -gt 0) { $Metadata = $Extras }
+        $ResultBody = $ResultBody.$PayloadKey
+
+        if ($IsError) {
+            $Lines = foreach ($Item in @($ResultBody)) { if ($Item -is [string]) { $Item } elseif ($Item.resultText) { $Item.resultText } }
+            if ($Lines) { $ResultBody = @($Lines) -join "`n" }
         }
     }
 

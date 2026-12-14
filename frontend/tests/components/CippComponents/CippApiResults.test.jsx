@@ -96,6 +96,19 @@ describe('CippApiResults', () => {
     expect(screen.getByText('Get Help')).toBeInTheDocument()
   })
 
+  it('takes severity from a message state rather than its wording', () => {
+    const apiObject = {
+      data: { Results: [{ resultText: 'No failed sign-ins found', state: 'success' }] },
+      isFetching: false,
+      isSuccess: true,
+      isError: false,
+      error: null,
+    }
+    renderWithProviders(<CippApiResults apiObject={apiObject} />)
+    expect(screen.getByText('No failed sign-ins found')).toBeInTheDocument()
+    expect(screen.queryByText('Get Help')).not.toBeInTheDocument()
+  })
+
   it('renders array of results from data.Results array', () => {
     const apiObject = {
       data: {

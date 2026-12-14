@@ -752,3 +752,37 @@ describe('CIPPTableToptoolbar - selection hidden by a filter', () => {
     expect(screen.getByRole('button', { name: 'Bulk Actions' })).toBeInTheDocument()
   }, 30000)
 })
+
+describe('CIPPTableToptoolbar paging progress', () => {
+  it('shows how many tenants have loaded while further pages load', async () => {
+    const user = userEvent.setup()
+    const routed = api.paginated
+    const loading = paginatedResult([], {
+      isFetchingNextPage: true,
+      hasNextPage: true,
+      data: {
+        pages: [
+          { Results: rows, Metadata: { nextLink: 'a.com', tenantCount: 140, tenantsLoaded: 12 } },
+          { Results: rows, Metadata: { nextLink: 'b.com', tenantCount: 140, tenantsLoaded: 30 } },
+        ],
+      },
+    })
+    api.paginated = (opts) => (opts.queryKey?.startsWith('PagingTotal') ? { ...loading } : routed(opts))
+    try {
+      renderWithProviders(
+        <CippDataTable
+          api={{ url: '/api/ListMailboxes' }}
+          queryKey="PagingTotal"
+          simpleColumns={['displayName']}
+          noCard
+        />
+      )
+      await user.hover(await screen.findByRole('button', { name: 'Stop loading' }))
+      expect(
+        await screen.findByText(/Retrieving more data \(30 of 140 tenants\)/)
+      ).toBeInTheDocument()
+    } finally {
+      api.paginated = routed
+    }
+  })
+})
