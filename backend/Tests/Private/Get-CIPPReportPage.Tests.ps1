@@ -59,6 +59,29 @@ Describe 'Get-CIPPReportPage' {
         @($Rest.Results.Tenant | Select-Object -Unique) | Should -Be @('b.com', 'c.com', 'd.com')
     }
 
+    It 'reports the page size, the total over every page and the oldest collection time' {
+        Mock Get-CIPPDbItem {
+            [PSCustomObject]@{ PartitionKey = 'c.com'; DataCount = 300; Timestamp = [datetimeoffset]'2026-12-14T06:00:00Z' }
+            [PSCustomObject]@{ PartitionKey = 'a.com'; DataCount = 200; Timestamp = [datetimeoffset]'2026-12-13T22:30:00Z' }
+            [PSCustomObject]@{ PartitionKey = 'gone.com'; DataCount = 50; Timestamp = [datetimeoffset]'2026-01-01T00:00:00Z' }
+        }
+        $Pages = @(& $script:Walk 250)
+        foreach ($Page in $Pages) {
+            $Page.Metadata.pageSize | Should -Be 250
+            $Page.Metadata.totalCount | Should -Be 500
+            $Page.Metadata.cache.source | Should -Be 'report'
+            $Page.Metadata.cache.type | Should -Be @('Teams')
+            $Page.Metadata.cache.collectedAt | Should -Be '2026-12-13T22:30:00.0000000Z'
+        }
+    }
+
+    It 'names the cache for a single tenant without reading counts' {
+        $Page = Get-CIPPReportPage -TenantFilter 'a.com' -Type 'Teams', 'Scripts' -Report $script:Report
+        $Page.Metadata.cache.type | Should -Be @('Teams', 'Scripts')
+        $Page.Metadata.Contains('totalCount') | Should -BeFalse
+        Should -Invoke Get-CIPPDbItem -Times 0
+    }
+
     It 'logs a failing tenant and keeps the rest of the page' {
         $script:Report = { param($Tenant) if ($Tenant -eq 'a.com') { throw 'boom' }; [PSCustomObject]@{ id = $Tenant } }
         $Page = Get-CIPPReportPage -TenantFilter 'AllTenants' -Type 'Teams' -Report $script:Report
@@ -71,7 +94,8 @@ Describe 'Get-CIPPReportPage' {
         $Report = { param($Tenant) throw "read $Tenant" }
         $Page = Get-CIPPReportPage -TenantFilter 'AllTenants' -Type 'Teams' -Report $Report
         @($Page.Results).Count | Should -Be 0
-        $Page.Metadata.Count | Should -Be 0
+        $Page.Metadata.Contains('nextLink') | Should -BeFalse
+        $Page.Metadata.totalCount | Should -Be 0
         Should -Invoke Write-LogMessage -Times 0
     }
 
@@ -79,7 +103,7 @@ Describe 'Get-CIPPReportPage' {
         $Page = Get-CIPPReportPage -TenantFilter 'a.com' -Type 'Teams' -Report { param($Tenant) [PSCustomObject]@{ id = $Tenant } }
         $Page.Results.id | Should -Be 'a.com'
         $Page.Results[0].PSObject.Properties.Name | Should -Not -Contain 'Tenant'
-        $Page.Metadata.Count | Should -Be 0
+        $Page.Metadata.Contains('nextLink') | Should -BeFalse
         Should -Invoke Get-CIPPDbItem -Times 0
     }
 }

@@ -244,6 +244,12 @@ export const CIPPTableToptoolbar = React.memo(
 
     // Only while more pages stream in: a first load cancelled with no data would leave the table empty.
     const canStopPaging = Boolean(setPagingStopped && getRequestData?.isFetchingNextPage)
+    const pages = getRequestData?.data?.pages
+    const totalCount = pages?.[0]?.Metadata?.totalCount
+    const loadedCount = (pages ?? []).reduce(
+      (count, page) => count + (Array.isArray(page?.Results) ? page.Results.length : 0),
+      0
+    )
     const stopPaging = () => {
       setPagingStopped(true)
       queryClient.cancelQueries({ queryKey: [currentEffectiveQueryKey], exact: true })
@@ -1209,7 +1215,9 @@ export const CIPPTableToptoolbar = React.memo(
                   getRequestData?.isFetchNextPageError
                     ? 'Could not retrieve all data. Click to try again.'
                     : canStopPaging
-                      ? 'Retrieving more data... Click to stop and show what is loaded.'
+                      ? totalCount
+                        ? `Retrieving more data (${loadedCount.toLocaleString()} of ${totalCount.toLocaleString()} rows)... Click to stop and show what is loaded.`
+                        : 'Retrieving more data... Click to stop and show what is loaded.'
                       : getRequestData?.isFetching
                         ? 'Retrieving more data...'
                         : pagingStopped && getRequestData?.hasNextPage

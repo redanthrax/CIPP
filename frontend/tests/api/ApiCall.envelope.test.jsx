@@ -106,4 +106,55 @@ describe('ApiCall standard response format option', () => {
     expect((await send(undefined))['X-CIPP-Envelope']).toBeUndefined()
     expect((await send(true))['X-CIPP-Envelope']).toBe('1')
   })
+
+  describe('ApiPostCall picker values', () => {
+    const sent = async (envelope, data, bulkRequest = false) => {
+      axios.post.mockClear()
+      const { result } = renderHook(() => ApiPostCall({ envelope }), {
+        wrapper,
+      })
+      await act(async () => {
+        await result.current.mutateAsync({
+          url: '/api/ExecThing',
+          data,
+          bulkRequest,
+        })
+      })
+      return axios.post.mock.calls.map((call) => call[1])
+    }
+    const form = {
+      user: { label: 'Adele Vance', value: 'adele@contoso.com' },
+      groups: [
+        { label: 'Sales', value: 'g1' },
+        { label: 'IT', value: 'g2' },
+      ],
+      template: { settings: { mode: { label: 'On', value: 'on' } } },
+      note: 'hello',
+    }
+
+    it('sends picker fields as plain values when asked', async () => {
+      const [body] = await sent(true, form)
+      expect(body.user).toBe('adele@contoso.com')
+      expect(body.groups).toEqual(['g1', 'g2'])
+      expect(body.template).toEqual(form.template)
+      expect(body.note).toBe('hello')
+    })
+
+    it('sends the form unchanged when not asked', async () => {
+      const [body] = await sent(undefined, form)
+      expect(body).toEqual(form)
+    })
+
+    it('flattens each row of a bulk request', async () => {
+      const bodies = await sent(
+        true,
+        [
+          { user: { label: 'A', value: 'a' } },
+          { user: { label: 'B', value: 'b' } },
+        ],
+        true
+      )
+      expect(bodies).toEqual([{ user: 'a' }, { user: 'b' }])
+    })
+  })
 })

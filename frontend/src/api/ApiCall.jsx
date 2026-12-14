@@ -11,6 +11,25 @@ import { isMultiTenantScope } from "../utils/tenant-selection";
 const envelopeHeaders = (envelope) => (envelope ? { "X-CIPP-Envelope": "1" } : {});
 const envelopeParams = (envelope) => (envelope ? { _env: "1" } : {});
 
+const isPicker = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value) && "value" in value && "label" in value;
+
+// Only top-level fields: nested { label, value } pairs inside templates and saved settings are data.
+const toPlainValues = (data) => {
+  if (!data || typeof data !== "object" || Object.getPrototypeOf(data) !== Object.prototype) {
+    return data;
+  }
+  return Object.fromEntries(
+    Object.entries(data).map(([key, value]) => {
+      if (isPicker(value)) return [key, value.value];
+      if (Array.isArray(value) && value.length > 0 && value.every(isPicker)) {
+        return [key, value.map((item) => item.value)];
+      }
+      return [key, value];
+    }),
+  );
+};
+
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wildcardToRegExp = (pattern) =>
   new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`);
@@ -221,7 +240,15 @@ export function ApiPostCall({ relatedQueryKeys, onResult, envelope = false }) {
 
   const mutation = useMutation({
     mutationFn: async (props) => {
-      const { url, data, bulkRequest, followUps } = props;
+      const { url, bulkRequest } = props;
+      const data = envelope
+        ? Array.isArray(props.data) && bulkRequest
+          ? props.data.map(toPlainValues)
+          : toPlainValues(props.data)
+        : props.data;
+      const followUps = envelope
+        ? props.followUps?.map((followUp) => ({ ...followUp, data: toPlainValues(followUp.data) }))
+        : props.followUps;
       if (followUps?.length) {
         // A failed primary request throws as usual and nothing else is sent. Once it has
         // succeeded, a failed follow-up is reported next to it rather than raised, so the

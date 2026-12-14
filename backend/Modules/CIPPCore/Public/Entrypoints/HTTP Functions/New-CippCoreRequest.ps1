@@ -213,6 +213,55 @@ function New-CippCoreRequest {
                 Write-Debug "Access: $Access"
                 Write-LogMessage -headers $Request.Headers -API $Request.Params.CIPPEndpoint -message 'Accessed this API' -Sev 'Debug'
                 if ($Access) {
+                    if ([string]$Request.Headers.'X-CIPP-Envelope' -eq '1' -and $Request.Body -and $Request.Body -isnot [string] -and $Request.Body -isnot [array]) {
+                        # Requests in the standard format send plain values; endpoints still read picker fields as $Field.value
+                        if (-not $script:CippPickerFields) {
+                            $PickerJson = [System.Environment]::GetEnvironmentVariable('CIPP_PICKER_FIELDS')
+                            $SpecPath = Join-Path $env:CIPPRootPath 'Config/openapi.json'
+                            if (-not $PickerJson -and [System.IO.File]::Exists($SpecPath)) {
+                                $PickerMap = @{}
+                                $SpecStream = [System.IO.File]::OpenRead($SpecPath)
+                                try {
+                                    $Spec = [System.Text.Json.JsonDocument]::Parse($SpecStream)
+                                    foreach ($Path in $Spec.RootElement.GetProperty('paths').EnumerateObject()) {
+                                        $Schema = [System.Text.Json.JsonElement]::new()
+                                        if (-not ($Path.Value.TryGetProperty('post', [ref]$Schema) -and $Schema.TryGetProperty('requestBody', [ref]$Schema) -and
+                                                $Schema.TryGetProperty('content', [ref]$Schema) -and $Schema.TryGetProperty('application/json', [ref]$Schema) -and
+                                                $Schema.TryGetProperty('schema', [ref]$Schema) -and $Schema.TryGetProperty('properties', [ref]$Schema))) { continue }
+                                        $Fields = @{}
+                                        foreach ($Property in $Schema.EnumerateObject()) {
+                                            $Ref = [System.Text.Json.JsonElement]::new()
+                                            $Items = [System.Text.Json.JsonElement]::new()
+                                            if ($Property.Value.TryGetProperty('$ref', [ref]$Ref) -and $Ref.GetString() -eq '#/components/schemas/LabelValue') {
+                                                $Fields[$Property.Name] = 'one'
+                                            } elseif ($Property.Value.TryGetProperty('items', [ref]$Items) -and $Items.TryGetProperty('$ref', [ref]$Ref) -and $Ref.GetString() -eq '#/components/schemas/LabelValue') {
+                                                $Fields[$Property.Name] = 'many'
+                                            }
+                                        }
+                                        if ($Fields.Count) { $PickerMap[$Path.Name.Substring(5)] = $Fields }
+                                    }
+                                    $Spec.Dispose()
+                                } finally {
+                                    $SpecStream.Dispose()
+                                }
+                                $PickerJson = ConvertTo-Json -InputObject $PickerMap -Depth 3 -Compress
+                                [System.Environment]::SetEnvironmentVariable('CIPP_PICKER_FIELDS', $PickerJson)
+                            }
+                            $script:CippPickerFields = if ($PickerJson) { ConvertFrom-Json -InputObject $PickerJson -AsHashtable } else { @{} }
+                        }
+                        $PickerFields = $script:CippPickerFields[[string]$Request.Params.CIPPEndpoint]
+                        foreach ($Name in @($PickerFields.Keys)) {
+                            $Value = $Request.Body.$Name
+                            if ($null -eq $Value) { continue }
+                            $Wrapped = if ($Value -is [string] -or $Value -is [valuetype]) {
+                                if ($PickerFields[$Name] -eq 'many') { , @(@{ value = $Value }) } else { @{ value = $Value } }
+                            } elseif ($PickerFields[$Name] -eq 'many' -and $Value -is [System.Collections.IEnumerable] -and $Value -isnot [System.Collections.IDictionary]) {
+                                , @(foreach ($Item in $Value) { if ($Item -is [string] -or $Item -is [valuetype]) { @{ value = $Item } } else { $Item } })
+                            }
+                            if ($null -eq $Wrapped) { continue }
+                            if ($Request.Body -is [System.Collections.IDictionary]) { $Request.Body[$Name] = $Wrapped } else { $Request.Body.$Name = $Wrapped }
+                        }
+                    }
                     # Prepare telemetry metadata for HTTP API call
                     $metadata = @{
                         Endpoint     = $Request.Params.CIPPEndpoint

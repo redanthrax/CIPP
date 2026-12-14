@@ -13,6 +13,30 @@ BeforeAll {
         ConvertTo-CippResponseEnvelope -Request $Request -Response $Response
     }
 
+    $script:OriginalRoot = $env:CIPPRootPath
+    $script:OriginalPickers = [System.Environment]::GetEnvironmentVariable('CIPP_PICKER_FIELDS')
+    [System.Environment]::SetEnvironmentVariable('CIPP_PICKER_FIELDS', $null)
+    $null = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'Config') -Force
+    Set-Content -Path (Join-Path $TestDrive 'Config/openapi.json') -Value @'
+{
+  "paths": {
+    "/api/ExecPicker": {
+      "post": {
+        "requestBody": { "content": { "application/json": { "schema": {
+          "type": "object",
+          "properties": {
+            "user": { "$ref": "#/components/schemas/LabelValue" },
+            "users": { "type": "array", "items": { "$ref": "#/components/schemas/LabelValue" } },
+            "note": { "type": "string" }
+          }
+        } } } }
+      }
+    }
+  }
+}
+'@
+    $env:CIPPRootPath = $TestDrive
+
     $null = New-Module -Name EnvelopeCore -ArgumentList $CoreRoot -ScriptBlock {
         param($Root)
         function Initialize-CippRequestContext {}
@@ -42,6 +66,12 @@ BeforeAll {
             $Response.PSObject.TypeNames.Insert(0, 'Microsoft.Azure.Functions.PowerShellWorker.HttpResponseContext')
             $Response
         }
+        function Invoke-ExecPicker {
+            param($Request, $TriggerMetadata)
+            $Response = [pscustomobject]@{ StatusCode = 200; Body = @{ Results = @(@{ user = $Request.Body.user.value; users = @($Request.Body.users.value); note = $Request.Body.note }) } }
+            $Response.PSObject.TypeNames.Insert(0, 'Microsoft.Azure.Functions.PowerShellWorker.HttpResponseContext')
+            $Response
+        }
         Export-ModuleMember -Function Invoke-*
     }
 
@@ -53,6 +83,8 @@ BeforeAll {
 
 AfterAll {
     Remove-Module EnvelopeCore, EnvelopeHttp -Force -ErrorAction SilentlyContinue
+    $env:CIPPRootPath = $script:OriginalRoot
+    [System.Environment]::SetEnvironmentVariable('CIPP_PICKER_FIELDS', $script:OriginalPickers)
 }
 
 Describe 'ConvertTo-CippResponseEnvelope' {
@@ -178,5 +210,41 @@ Describe 'New-CippCoreRequest with X-CIPP-Envelope' {
     It 'keeps its own errors as strings without the header' {
         $Response = Send-Request 'ListMissing' @{}
         $Response.Body | Should -Be 'Endpoint not found'
+    }
+}
+
+Describe 'New-CippCoreRequest picker fields with X-CIPP-Envelope' {
+    BeforeAll {
+        function Send-Picker {
+            param($Body, [switch]$NoHeader)
+            $Headers = if ($NoHeader) { @{} } else { @{ 'X-CIPP-Envelope' = '1' } }
+            $Response = New-CippCoreRequest -Request ([pscustomobject]@{ Params = @{ CIPPEndpoint = 'ExecPicker' }; Headers = $Headers; Query = @{}; Body = $Body }) -TriggerMetadata @{}
+            $Response.Body.Results[0]
+        }
+    }
+
+    It 'wraps plain values for picker fields in a <Kind> body' -ForEach @(
+        @{ Kind = 'object'; Body = [pscustomobject]@{ user = 'a@contoso.com'; users = @('a', 'b'); note = 'n' } }
+        @{ Kind = 'hashtable'; Body = @{ user = 'a@contoso.com'; users = @('a', 'b'); note = 'n' } }
+    ) {
+        $Row = Send-Picker $Body
+        $Row.user | Should -Be 'a@contoso.com'
+        $Row.users | Should -Be @('a', 'b')
+        $Row.note | Should -Be 'n'
+    }
+
+    It 'wraps a single plain value sent for a picker list' {
+        (Send-Picker ([pscustomobject]@{ users = 'only' })).users | Should -Be @('only')
+    }
+
+    It 'leaves picker objects as they are' {
+        $Body = [pscustomobject]@{ user = @{ label = 'Adele'; value = 'a@contoso.com' }; users = @(@{ label = 'A'; value = 'a' }) }
+        $Row = Send-Picker $Body
+        $Row.user | Should -Be 'a@contoso.com'
+        $Row.users | Should -Be @('a')
+    }
+
+    It 'does not touch a request without the header' {
+        (Send-Picker ([pscustomobject]@{ user = 'a@contoso.com' }) -NoHeader).user | Should -BeNullOrEmpty
     }
 }
