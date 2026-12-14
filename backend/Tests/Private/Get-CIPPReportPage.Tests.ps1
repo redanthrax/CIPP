@@ -39,6 +39,8 @@ Describe 'Get-CIPPReportPage' {
         $Pages[0].Metadata.nextLink | Should -Be 'b.com'
         $Pages[1].Results.Tenant | Should -Be @('c.com', 'c.com')
         $Pages[1].Metadata.Contains('nextLink') | Should -BeFalse
+        $Pages.ForEach({ $_.Metadata.tenantCount }) | Should -Be @(3, 3)
+        $Pages.ForEach({ $_.Metadata.tenantsLoaded }) | Should -Be @(2, 3)
     }
 
     It 'serves everything on one page when the budget is not reached' {
@@ -59,7 +61,7 @@ Describe 'Get-CIPPReportPage' {
         @($Rest.Results.Tenant | Select-Object -Unique) | Should -Be @('b.com', 'c.com', 'd.com')
     }
 
-    It 'reports the page size, the total over every page and the oldest collection time' {
+    It 'reports the page size, the cache types and the oldest collection time' {
         Mock Get-CIPPDbItem {
             [PSCustomObject]@{ PartitionKey = 'c.com'; DataCount = 300; Timestamp = [datetimeoffset]'2026-12-14T06:00:00Z' }
             [PSCustomObject]@{ PartitionKey = 'a.com'; DataCount = 200; Timestamp = [datetimeoffset]'2026-12-13T22:30:00Z' }
@@ -68,7 +70,6 @@ Describe 'Get-CIPPReportPage' {
         $Pages = @(& $script:Walk 250)
         foreach ($Page in $Pages) {
             $Page.Metadata.pageSize | Should -Be 250
-            $Page.Metadata.totalCount | Should -Be 500
             $Page.Metadata.cache.source | Should -Be 'report'
             $Page.Metadata.cache.type | Should -Be @('Teams')
             $Page.Metadata.cache.collectedAt | Should -Be '2026-12-13T22:30:00.0000000Z'
@@ -78,7 +79,7 @@ Describe 'Get-CIPPReportPage' {
     It 'names the cache for a single tenant without reading counts' {
         $Page = Get-CIPPReportPage -TenantFilter 'a.com' -Type 'Teams', 'Scripts' -Report $script:Report
         $Page.Metadata.cache.type | Should -Be @('Teams', 'Scripts')
-        $Page.Metadata.Contains('totalCount') | Should -BeFalse
+        $Page.Metadata.Contains('tenantCount') | Should -BeFalse
         Should -Invoke Get-CIPPDbItem -Times 0
     }
 
@@ -95,7 +96,8 @@ Describe 'Get-CIPPReportPage' {
         $Page = Get-CIPPReportPage -TenantFilter 'AllTenants' -Type 'Teams' -Report $Report
         @($Page.Results).Count | Should -Be 0
         $Page.Metadata.Contains('nextLink') | Should -BeFalse
-        $Page.Metadata.totalCount | Should -Be 0
+        $Page.Metadata.tenantCount | Should -Be 0
+        $Page.Metadata.tenantsLoaded | Should -Be 0
         Should -Invoke Write-LogMessage -Times 0
     }
 

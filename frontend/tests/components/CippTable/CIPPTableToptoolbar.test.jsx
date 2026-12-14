@@ -754,13 +754,18 @@ describe('CIPPTableToptoolbar - selection hidden by a filter', () => {
 })
 
 describe('CIPPTableToptoolbar paging progress', () => {
-  it('shows loaded and total rows while further pages load', async () => {
+  it('shows how many tenants have loaded while further pages load', async () => {
     const user = userEvent.setup()
     const routed = api.paginated
     const loading = paginatedResult([], {
       isFetchingNextPage: true,
       hasNextPage: true,
-      data: { pages: [{ Results: rows, Metadata: { nextLink: 'p2', totalCount: 12000 } }] },
+      data: {
+        pages: [
+          { Results: rows, Metadata: { nextLink: 'a.com', tenantCount: 140, tenantsLoaded: 12 } },
+          { Results: rows, Metadata: { nextLink: 'b.com', tenantCount: 140, tenantsLoaded: 30 } },
+        ],
+      },
     })
     api.paginated = (opts) => (opts.queryKey?.startsWith('PagingTotal') ? { ...loading } : routed(opts))
     try {
@@ -774,7 +779,7 @@ describe('CIPPTableToptoolbar paging progress', () => {
       )
       await user.hover(await screen.findByRole('button', { name: 'Stop loading' }))
       expect(
-        await screen.findByText(/Retrieving more data \(3 of 12,000 rows\)/)
+        await screen.findByText(/Retrieving more data \(30 of 140 tenants\)/)
       ).toBeInTheDocument()
     } finally {
       api.paginated = routed
