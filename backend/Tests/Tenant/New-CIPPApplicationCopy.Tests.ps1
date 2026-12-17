@@ -13,6 +13,7 @@ BeforeAll {
     function Get-CIPPTenantRequestCloud { [CmdletBinding()] param($TenantFilter) 'Commercial' }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Add-CIPPApplicationPermission.ps1')
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/GraphHelper/ConvertTo-CIPPCloudResourceAccess.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/New-CIPPApplicationCopy.ps1')
 
     $script:Tenant = 'contoso.onmicrosoft.com'
@@ -75,7 +76,7 @@ Describe 'Add-CIPPApplicationPermission permission ids by cloud' {
         Mock Clear-CippTokenCache {}
         Mock New-GraphGETRequest {
             if ($uri -like '*servicePrincipals[?]*') { return @([pscustomobject]@{ appId = $script:AppId; id = 'app-sp'; displayName = 'Test app' }, [pscustomobject]@{ appId = $script:Graph; id = 'graph-sp'; displayName = 'Microsoft Graph' }) }
-            if ($uri -like '*servicePrincipals/graph-sp?*appRoles*') { return [pscustomobject]@{ appRoles = @([pscustomobject]@{ id = 'gov-role'; value = 'Policy.ReadWrite.ConsentRequest' }, [pscustomobject]@{ id = 'same-role'; value = 'User.Read.All' }) } }
+            if ($uri -like "*servicePrincipals(appId='$script:Graph')?*appRoles*") { return [pscustomobject]@{ displayName = 'Microsoft Graph'; appRoles = @([pscustomobject]@{ id = 'gov-role'; value = 'Policy.ReadWrite.ConsentRequest' }, [pscustomobject]@{ id = 'same-role'; value = 'User.Read.All' }) } }
             @()
         }
         $script:Granted = @()
@@ -93,6 +94,7 @@ Describe 'Add-CIPPApplicationPermission permission ids by cloud' {
         $Output = Add-CIPPApplicationPermission -RequiredResourceAccess $script:CloudAccess -ApplicationId $script:AppId -TenantFilter $script:Tenant
         $script:Granted | Sort-Object | Should -Be @('com-role', 'gone-role', 'same-role')
         Should -Invoke New-GraphGETRequest -Times 0 -ParameterFilter { $uri -like '*appRoles*' }
+        @($Output).Where({ $_ -like 'Failed*' }) | Should -BeNullOrEmpty
     }
 }
 
