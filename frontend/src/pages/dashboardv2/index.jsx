@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import { Grid, useMediaQuery } from '@mui/system'
 import { useSettings } from '../../hooks/use-settings'
+import { useCloudPortalUrl } from '../../hooks/use-tenant-cloud'
 import { useIsMobileLayout } from '../../hooks/use-breakpoint'
 import { ApiGetCall } from '../../api/ApiCall.jsx'
 import { getFilteredPortals } from '../../utils/get-filtered-portals'
@@ -48,6 +49,7 @@ const Page = () => {
   const withLoginHint = useLoginHint()
   const router = useRouter()
   const { currentTenant } = settings
+  const toCloudPortal = useCloudPortalUrl(currentTenant)
   // The per-tenant cards below are all scoped to a single tenant's Graph data. Under AllTenants —
   // which is also the state on first login, before a tenant has been picked — swap in the
   // cross-tenant view rather than letting the layout render "Not supported".
@@ -155,18 +157,24 @@ const Page = () => {
       // Get filtered portals based on user preferences
       const filteredPortals = getFilteredPortals(settings)
 
-      const menuItems = filteredPortals.map((portal) => ({
-        label: portal.label,
-        target: '_blank',
+      const menuItems = filteredPortals.flatMap((portal) => {
         // A portal with a `field` has a URL the backend resolved for us (SharePoint's host cannot be
         // derived from the tenant). Use it when it's there, otherwise fall back to the templated URL.
-        link: withLoginHint(
+        const link = toCloudPortal(
           portal.field && tenantLookup?.[portal.field]
             ? tenantLookup[portal.field]
             : portal.url.replace(portal.variable, tenantLookup?.[portal.variable])
-        ),
-        icon: portal.icon,
-      }))
+        )
+        if (link === undefined) return []
+        return [
+          {
+            label: portal.label,
+            target: '_blank',
+            link: withLoginHint(link),
+            icon: portal.icon,
+          },
+        ]
+      })
       setPortalMenuItems(menuItems)
     }
   }, [
@@ -174,6 +182,7 @@ const Page = () => {
     currentTenant,
     settings.portalLinks,
     withLoginHint,
+    toCloudPortal,
   ])
 
   const formatNumber = (num) => {
