@@ -1330,6 +1330,11 @@
       "feature": "Exchange, Intune, Defender, SharePoint and Teams Graph data in general",
       "affects": "Most pages",
       "note": "The GCC High test tenant has no licences, so only core Entra Graph has been proven live."
+    },
+    {
+      "feature": "Domain analyser Intune enrollment CNAME check",
+      "affects": "Push-DomainAnalyserDomain (enterpriseenrollment / enterpriseregistration)",
+      "note": "Only the commercial targets (enterpriseenrollment-s.manage.microsoft.com, enterpriseregistration.windows.net) count as correct, so a government domain with its cloud's records would be reported as unexpected. Microsoft's Intune government service description does not list the government targets (checked 2026-12-17); confirm them in a licensed tenant's Intune admin center before changing the check."
     }
   ],
   "portalHosts": {

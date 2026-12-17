@@ -1,0 +1,10 @@
+{
+  "Name": "Microsoft 365 GCC High",
+  "MxMatch": "mail.protection.office365.us",
+  "SpfInclude": "spf.protection.office365.us",
+  "Selectors": ["selector1", "selector2"],
+  "MinimumSelectorPass": 1,
+  "_MxComment": "Microsoft-managed MX on a GCC High tenant's onmicrosoft.us domain: <tenant>.mail.protection.office365.us (checked 2026-12-17)",
+  "_SpfComment": "Microsoft-managed SPF on a GCC High tenant's onmicrosoft.us domain: include:spf.protection.office365.us (checked 2026-12-17)",
+  "_DkimComment": "Same selector1/selector2 scheme as Microsoft 365"
+}
