@@ -29,7 +29,9 @@ function Set-CIPPDBCacheRoleAssignments {
 
     try {
         Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message 'Caching role assignments' -sev Debug
-        $Assignments = @(New-GraphGetRequest -uri 'https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments?$select=id,principalId,principalOrganizationId,roleDefinitionId,directoryScopeId&$top=999' -tenantid $TenantFilter)
+        # GCC High Graph has principalOrganizationId on beta only.
+        $Version = if ((Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter) -ceq 'Commercial') { 'v1.0' } else { 'beta' }
+        $Assignments = @(New-GraphGetRequest -uri "https://graph.microsoft.com/$Version/roleManagement/directory/roleAssignments?`$select=id,principalId,principalOrganizationId,roleDefinitionId,directoryScopeId&`$top=999" -tenantid $TenantFilter)
 
         # getByIds returns in milliseconds where $expand=principal costs seconds.
         $Principals = @{}

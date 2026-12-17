@@ -236,13 +236,15 @@ function Get-CIPPPIMRoleAssignments {
         if ($RoleDefinitionId) { $Filters.Add("roleDefinitionId eq '$RoleDefinitionId'") }
         $FilterClause = if ($Filters.Count -gt 0) { "&`$filter=$($Filters -join ' and ')" } else { '' }
 
+        # GCC High Graph has principalOrganizationId on beta only.
+        $RoleAssignmentVersion = if ((Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter) -ceq 'Commercial') { 'v1.0' } else { 'beta' }
         if ($PIMCapable) {
             $Instances = @(New-GraphGetRequest -uri "https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignmentScheduleInstances?`$expand=principal$FilterClause" -tenantid $TenantFilter -AsApp $true)
             Add-InstanceRows -Instances $Instances -PIMCapable $true
             $Eligibilities = @(New-GraphGetRequest -uri "https://graph.microsoft.com/v1.0/roleManagement/directory/roleEligibilitySchedules?`$expand=principal$FilterClause" -tenantid $TenantFilter -AsApp $true)
             Add-EligibilityRows -Schedules $Eligibilities
         } else {
-            $Assignments = @(New-GraphGetRequest -uri "https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments?`$select=id,principalId,principalOrganizationId,roleDefinitionId,directoryScopeId&`$top=999$FilterClause" -tenantid $TenantFilter)
+            $Assignments = @(New-GraphGetRequest -uri "https://graph.microsoft.com/$RoleAssignmentVersion/roleManagement/directory/roleAssignments?`$select=id,principalId,principalOrganizationId,roleDefinitionId,directoryScopeId&`$top=999$FilterClause" -tenantid $TenantFilter)
             # Resolve principals in bulk; getByIds returns in milliseconds where $expand costs seconds.
             $Principals = @{}
             $PrincipalIds = @($Assignments.principalId | Where-Object { $_ } | Sort-Object -Unique)
@@ -273,7 +275,7 @@ function Get-CIPPPIMRoleAssignments {
                 }
             } else {
                 $OrgSource = if ($PIMCapable) {
-                    @(New-GraphGetRequest -uri "https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments?`$select=principalId,principalOrganizationId&`$top=999$FilterClause" -tenantid $TenantFilter)
+                    @(New-GraphGetRequest -uri "https://graph.microsoft.com/$RoleAssignmentVersion/roleManagement/directory/roleAssignments?`$select=principalId,principalOrganizationId&`$top=999$FilterClause" -tenantid $TenantFilter)
                 } else {
                     $Assignments
                 }
