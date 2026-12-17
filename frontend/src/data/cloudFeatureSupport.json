@@ -56,6 +56,11 @@
       "reason": "Uses Microsoft 365 Copilot cost management (copilot/costManagement: credit balance, credit requests, usage reports, spending policies), which Microsoft Graph in GCC High does not have.",
       "evidence": "Live test 2026-12-17 on graph.microsoft.us: beta and v1.0 copilot/costManagement returned Resource not found for the segment 'costManagement'. DoD is listed because Microsoft 365 Copilot is not offered there either."
     },
+    "graph-gcchigh-missing": {
+      "message": "Microsoft doesn't offer this setting or report in Microsoft Graph for GCC High tenants.",
+      "reason": "Uses Microsoft Graph endpoints that Graph in GCC High does not have: reports/servicePrincipalSignInActivities, admin/forms/settings, directory/recommendationConfiguration and policies/b2bManagementPolicies.",
+      "evidence": "Live test 2026-12-17 on graph.microsoft.us (beta): each endpoint returned 400 Resource not found for the segment. DoD was not tested, so it is not listed."
+    },
     "cipp-schema-extension": {
       "message": "JIT Admin keeps its records in a way that only works for commercial tenants, so it isn't available for government tenants yet.",
       "reason": "JIT Admin stores its state in CIPP's cippUser schema extension, which CIPP registers in the partner tenant with CIPP-SAM in the commercial cloud. That extension does not exist in Azure Government, so government tenants cannot read or write it.",
@@ -409,6 +414,20 @@
         "USGovDoD"
       ],
       "source": "copilot-admin"
+    },
+    {
+      "name": "FormsPhishingProtection",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "CollaborationDomainRestriction",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
     }
   ],
   "baselineStandards": [
@@ -699,6 +718,27 @@
         "USGovDoD"
       ],
       "source": "copilot-cost-management"
+    },
+    {
+      "name": "CollaborationDomainRestriction",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "RecommendationEmailNotifications",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "FormsPhishingProtection",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
     }
   ],
   "alerts": [
@@ -969,6 +1009,20 @@
       "source": "security-compliance"
     },
     {
+      "name": "ZTNA21822",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "ZTNA21874",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
       "name": "ZTNA35003",
       "unsupportedClouds": [
         "USGovHigh",
@@ -1209,6 +1263,34 @@
         "USGovDoD"
       ],
       "source": "copilot-cost-management"
+    },
+    {
+      "name": "ServicePrincipalSignInActivities",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "FormsSettings",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "DirectoryRecommendationConfiguration",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "B2BManagementPolicy",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
     }
   ],
   "timers": [
