@@ -2,54 +2,67 @@
   "$comment": "Features a tenant's Microsoft cloud does not support. Edit frontend/src/data/cloudFeatureSupport.json and copy it to backend/Config/cloudFeatureSupport.json; backend/Tests/Static/CloudFeatureSupportSync.Tests.ps1 checks both copies and the derived lists. Commercial is never listed: an entry only ever applies to the clouds in its unsupportedClouds.",
   "sources": {
     "teams-configapi": {
+      "message": "The Teams admin settings CIPP uses here have no government version, so CIPP can't manage them for government tenants.",
       "reason": "Uses the Teams admin ConfigAPI (New-TeamsRequestV2), which has no documented government host and is refused for government tenants.",
       "evidence": "Request helper refusal, docs/dev-documentation/cipp-dev-guide/gcchigh-endpoint-audit.md"
     },
     "security-compliance": {
+      "message": "CIPP can't manage Microsoft Purview compliance settings (data loss prevention, retention, sensitivity labels, sensitive info types) for government tenants yet.",
       "reason": "Uses Security & Compliance PowerShell (New-ExoRequest -Compliance), which is refused for government tenants because its redirect discovery builds commercial host names.",
       "evidence": "Request helper refusal, docs/dev-documentation/cipp-dev-guide/gcchigh-endpoint-audit.md"
     },
     "m365-licensing": {
+      "message": "This uses Microsoft 365 admin center services that Microsoft doesn't offer for government tenants.",
       "reason": "Uses admin.microsoft.com / licensing.m365.microsoft.com, which have no documented government host and are refused for government tenants.",
       "evidence": "Request helper refusal, docs/dev-documentation/cipp-dev-guide/gcchigh-endpoint-audit.md"
     },
     "mde-connector": {
+      "message": "Connecting Microsoft Defender for Endpoint from CIPP only works for commercial tenants.",
       "reason": "Turns on the Defender for Endpoint connector through the commercial MDE portal API (Enable-CIPPMDEConnector), which is refused for government tenants.",
       "evidence": "Request helper refusal, docs/dev-documentation/cipp-dev-guide/gcchigh-endpoint-audit.md"
     },
     "mfa-connector": {
+      "message": "Sending an MFA push from CIPP only works for commercial tenants.",
       "reason": "Sends the push through the MFA connector (New-CIPPMFAConnectorToken), which is refused for government tenants.",
       "evidence": "Request helper refusal, docs/dev-documentation/cipp-dev-guide/gcchigh-endpoint-audit.md"
     },
     "reports-office": {
+      "message": "These Microsoft 365 reports are only available for commercial tenants.",
       "reason": "Reads reports.office.com, which has no documented government host and is refused for government tenants.",
       "evidence": "Request helper refusal, docs/dev-documentation/cipp-dev-guide/gcchigh-endpoint-audit.md"
     },
     "copilot-usage-reports": {
+      "message": "Microsoft 365 Copilot usage reports are only available for commercial tenants.",
       "reason": "Microsoft 365 Copilot usage reports are available in the global service only.",
       "evidence": "https://learn.microsoft.com/graph/api/reportroot-getmicrosoft365copilotusageuserdetail?view=graph-rest-beta (national cloud table: global only)"
     },
     "managed-tenants": {
+      "message": "This uses Microsoft 365 Lighthouse, which only covers commercial tenants.",
       "reason": "Reads the partner's Microsoft 365 Lighthouse data (tenantRelationships/managedTenants), which is available in the global service only and never lists a government tenant.",
       "evidence": "https://learn.microsoft.com/graph/api/managedtenants-managedtenant-list-tenants?view=graph-rest-beta (global only); live test 2026-11-11: 400 Resource not found for the segment"
     },
     "audit-log-query": {
+      "message": "Microsoft Purview audit log searches from CIPP only work for commercial tenants.",
       "reason": "Creates Purview audit log searches (security/auditLog/queries), which are available in the global service only.",
       "evidence": "https://learn.microsoft.com/graph/api/security-auditcoreroot-list-auditlogqueries?view=graph-rest-beta (global only)"
     },
     "copilot-admin": {
+      "message": "Microsoft doesn't offer Microsoft 365 Copilot settings for government tenants.",
       "reason": "Uses the Microsoft 365 Copilot admin API (copilot/admin/settings, copilot/admin/policySettings, copilot/admin/catalog), which Microsoft Graph in GCC High does not have.",
       "evidence": "Live test 2026-11-11 on graph.microsoft.us: beta/copilot/admin/settings and beta/copilot/admin/catalog/packages returned 400 Resource not found for the segment 'admin'. DoD is listed because Microsoft 365 Copilot is not offered there either."
     },
     "copilot-cost-management": {
+      "message": "Microsoft 365 Copilot cost management (credits, credit requests and spending policies) isn't available for government tenants.",
       "reason": "Uses Microsoft 365 Copilot cost management (copilot/costManagement: credit balance, credit requests, usage reports, spending policies), which Microsoft Graph in GCC High does not have.",
       "evidence": "Live test 2026-12-17 on graph.microsoft.us: beta and v1.0 copilot/costManagement returned Resource not found for the segment 'costManagement'. DoD is listed because Microsoft 365 Copilot is not offered there either."
     },
     "cipp-schema-extension": {
+      "message": "JIT Admin keeps its records in a way that only works for commercial tenants, so it isn't available for government tenants yet.",
       "reason": "JIT Admin stores its state in CIPP's cippUser schema extension, which CIPP registers in the partner tenant with CIPP-SAM in the commercial cloud. That extension does not exist in Azure Government, so government tenants cannot read or write it.",
       "evidence": "Live test 2026-11-11 on graph.microsoft.us: ListJITAdmin returned 500 Resource 'ext..._cippUser' does not exist. Get-CIPPSchemaExtensions only reads and creates extensions in the partner tenant's cloud."
     },
     "global-secure-access": {
+      "message": "Microsoft Entra Global Secure Access isn't available for GCC High or DoD tenants.",
       "reason": "Uses Microsoft Entra Global Secure Access (Graph networkAccess: traffic forwarding profiles, filtering policies, security profiles), which is not supported in GCC High or DoD.",
       "evidence": "https://learn.microsoft.com/entra/global-secure-access/reference-current-known-limitations (Global Secure Access In Government Cloud limitations: available in GCC, \"isn't yet supported in the US Government Community Cloud High (GCC-H), Department of Defense cloud\")"
     }

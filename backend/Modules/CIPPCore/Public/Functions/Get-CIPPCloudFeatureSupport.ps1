@@ -43,6 +43,7 @@ function Get-CIPPCloudFeatureSupport {
                         Name              = $Key
                         UnsupportedClouds = @($Entry.unsupportedClouds)
                         Source            = $Entry.source
+                        Message           = $Source.message
                         Reason            = $Source.reason
                         Evidence          = $Source.evidence
                     }

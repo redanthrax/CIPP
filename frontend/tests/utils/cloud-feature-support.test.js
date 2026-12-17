@@ -75,6 +75,7 @@ describe('isCloudSupported', () => {
 
   it('returns the reason and evidence with an entry', () => {
     const entry = getCloudSupportEntry('actions', '/api/ExecSendPush')
+    expect(entry.message).toMatch(/MFA push/)
     expect(entry.reason).toMatch(/MFA connector/)
     expect(entry.evidence).toMatch(/Request helper refusal/)
   })

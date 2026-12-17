@@ -441,7 +441,7 @@ export const Layout = (props) => {
               {showBreadcrumb && <CippBreadcrumbNav withRail />}
               <CippErrorState
                 title={`Not available for ${cloudLabel(cloudEnvironment)} tenants`}
-                description={`${cloudBlockedPage.reason} Select a different tenant using the tenant selector.`}
+                description={`${cloudBlockedPage.message} Select a different tenant using the tenant selector.`}
                 imageUrl="/cippy-404.png"
               />
             </Stack>

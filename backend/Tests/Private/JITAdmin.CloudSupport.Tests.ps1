@@ -95,16 +95,16 @@ Describe 'JIT Admin for government tenants' {
             Should -Invoke Get-CIPPCloudFeatureSupport -Times 0 -Exactly
         }
 
-        It 'refuses GCC High and DoD tenants of a commercial partner with the matrix reason' {
+        It 'refuses GCC High and DoD tenants of a commercial partner with the matrix message' {
             foreach ($Tenant in 'gov.us', 'dod.mil') {
                 $Message = Get-CIPPJITAdminCloudError -TenantFilter $Tenant
-                $Message | Should -BeLike "JIT Admin is not supported for $($script:Clouds[$Tenant]) tenants. *cippUser schema extension*"
+                $Message | Should -BeLike 'JIT Admin keeps its records *isn''t available for government tenants yet.'
             }
         }
 
         It 'still refuses when the matrix cannot be read' {
             Mock Get-CIPPCloudFeatureSupport { throw 'broken' }
-            Get-CIPPJITAdminCloudError -TenantFilter 'gov.us' | Should -BeLike 'JIT Admin is not supported for USGovHigh tenants.*'
+            Get-CIPPJITAdminCloudError -TenantFilter 'gov.us' | Should -BeLike '*isn''t available for government tenants*'
         }
 
         It "does not refuse a government tenant in the partner's own cloud" {
@@ -118,7 +118,7 @@ Describe 'JIT Admin for government tenants' {
         It 'refuses a government tenant without reading the schema extension' {
             $Response = Invoke-ListJITAdmin -Request ([pscustomobject]@{ Query = @{ TenantFilter = 'gov.us' }; Headers = @{} }) -TriggerMetadata $null
             $Response.StatusCode | Should -Be 400
-            $Response.Body.Results[0] | Should -BeLike '*not supported for USGovHigh*'
+            $Response.Body.Results[0] | Should -BeLike '*isn''t available for government tenants*'
             Should -Invoke Get-CIPPSchemaExtensions -Times 0 -Exactly
             Should -Invoke New-GraphBulkRequest -Times 0 -Exactly
         }
@@ -152,12 +152,12 @@ Describe 'JIT Admin for government tenants' {
             Mock Set-CIPPUserJITAdminProperties { }
             $Response = Invoke-ExecJITAdmin -Request (New-ExecRequest -Tenant 'gov.us') -TriggerMetadata $null
             $Response.StatusCode | Should -Be 400
-            $Response.Body.Results[0] | Should -BeLike '*not supported for USGovHigh*'
+            $Response.Body.Results[0] | Should -BeLike '*isn''t available for government tenants*'
             Should -Invoke Add-CIPPScheduledTask -Times 0 -Exactly
             Should -Invoke Set-CIPPUserJITAdminProperties -Times 0 -Exactly
 
             foreach ($Action in 'Create', 'AddRoles', 'AddGroups', 'AddRolesAndGroups') {
-                { Set-CIPPUserJITAdmin -TenantFilter 'dod.mil' -User @{ UserPrincipalName = 'jit@dod.mil' } -Action $Action -WhatIf } | Should -Throw '*not supported for USGovDoD*'
+                { Set-CIPPUserJITAdmin -TenantFilter 'dod.mil' -User @{ UserPrincipalName = 'jit@dod.mil' } -Action $Action -WhatIf } | Should -Throw '*isn''t available for government tenants*'
             }
             Should -Invoke Get-CIPPSchemaExtensions -Times 0 -Exactly
         }
@@ -185,7 +185,7 @@ Describe 'JIT Admin for government tenants' {
                 $script:Response = Invoke-ExecJITAdmin -Request $Request -TriggerMetadata $null
                 if ($Tenant -eq 'gov.us') {
                     $script:Response.StatusCode | Should -Be 400
-                    $script:Response.Body.Results[0] | Should -BeLike '*not supported for USGovHigh*'
+                    $script:Response.Body.Results[0] | Should -BeLike '*isn''t available for government tenants*'
                     Should -Invoke Update-AzDataTableEntity -Times 0 -Exactly
                     Should -Invoke Add-CIPPScheduledTask -Times 0 -Exactly
                 }

@@ -28,6 +28,6 @@ function Get-CIPPJITAdminCloudError {
     if ($CloudEnvironment -ceq $PartnerCloud) { return }
 
     $Entry = try { Get-CIPPCloudFeatureSupport -Type 'pages' -Name '/identity/administration/jit-admin' -CloudEnvironment $CloudEnvironment } catch { $null }
-    $Reason = if ($Entry.Reason) { $Entry.Reason } else { "JIT Admin stores its state in CIPP's cippUser schema extension, which exists only in the partner tenant's cloud." }
-    return "JIT Admin is not supported for $CloudEnvironment tenants. $Reason"
+    if ($Entry.Message) { return $Entry.Message }
+    return "JIT Admin keeps its records in a way that only works for commercial tenants, so it isn't available for government tenants yet."
 }

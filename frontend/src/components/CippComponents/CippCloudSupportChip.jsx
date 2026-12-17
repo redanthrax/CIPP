@@ -19,7 +19,7 @@ export const CippCloudSupportChip = ({ type, name, sx }) => {
   const labels = clouds.map(cloudLabel).join(' / ')
   return (
     <Tooltip
-      title={`${entry.reason} It is skipped for ${labels} tenants, with one log line per run; other tenants are not affected.`}
+      title={`${entry.message} CIPP skips it for ${labels} tenants; other tenants aren't affected.`}
     >
       <Chip
         label={`Not supported in ${labels}`}

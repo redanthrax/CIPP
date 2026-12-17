@@ -37,6 +37,7 @@ Describe 'cloudFeatureSupport.json <Section>' -ForEach $script:Sections {
             $Key = $Entry.name ?? $Entry.path ?? $Entry.url
             $Key | Should -Not -BeNullOrEmpty
             $script:Matrix.sources.($Entry.source) | Should -Not -BeNullOrEmpty -Because "$Key needs a source with a reason and evidence"
+            $script:Matrix.sources.($Entry.source).message | Should -Not -BeNullOrEmpty -Because "$Key needs a plain-English message for technicians"
             @($Entry.unsupportedClouds).Count | Should -BeGreaterThan 0 -Because "$Key must say which clouds it is unsupported in"
             foreach ($Cloud in $Entry.unsupportedClouds) { $Cloud | Should -BeIn @('USGovHigh', 'USGovDoD') -Because 'Commercial is never gated' }
         }
