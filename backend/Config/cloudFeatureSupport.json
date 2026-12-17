@@ -41,6 +41,10 @@
       "reason": "Uses the Microsoft 365 Copilot admin API (copilot/admin/settings, copilot/admin/policySettings, copilot/admin/catalog), which Microsoft Graph in GCC High does not have.",
       "evidence": "Live test 2026-11-11 on graph.microsoft.us: beta/copilot/admin/settings and beta/copilot/admin/catalog/packages returned 400 Resource not found for the segment 'admin'. DoD is listed because Microsoft 365 Copilot is not offered there either."
     },
+    "copilot-cost-management": {
+      "reason": "Uses Microsoft 365 Copilot cost management (copilot/costManagement: credit balance, credit requests, usage reports, spending policies), which Microsoft Graph in GCC High does not have.",
+      "evidence": "Live test 2026-12-17 on graph.microsoft.us: beta and v1.0 copilot/costManagement returned Resource not found for the segment 'costManagement'. DoD is listed because Microsoft 365 Copilot is not offered there either."
+    },
     "cipp-schema-extension": {
       "reason": "JIT Admin stores its state in CIPP's cippUser schema extension, which CIPP registers in the partner tenant with CIPP-SAM in the commercial cloud. That extension does not exist in Azure Government, so government tenants cannot read or write it.",
       "evidence": "Live test 2026-11-11 on graph.microsoft.us: ListJITAdmin returned 500 Resource 'ext..._cippUser' does not exist. Get-CIPPSchemaExtensions only reads and creates extensions in the partner tenant's cloud."
@@ -180,6 +184,14 @@
         "USGovDoD"
       ],
       "source": "m365-licensing"
+    },
+    {
+      "path": "/copilot/cost-management",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-cost-management"
     }
   ],
   "actions": [
@@ -666,6 +678,14 @@
         "USGovDoD"
       ],
       "source": "m365-licensing"
+    },
+    {
+      "name": "CopilotSpendingPolicy",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-cost-management"
     }
   ],
   "alerts": [
@@ -1168,6 +1188,14 @@
         "USGovDoD"
       ],
       "source": "m365-licensing"
+    },
+    {
+      "name": "CopilotSpendingPolicies",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-cost-management"
     }
   ],
   "timers": [

@@ -23,7 +23,7 @@ Each section lists features by key, with the clouds they are unsupported in and 
 
 `sources` gives each source's reason and evidence: a request helper refusal, a Microsoft Graph page whose national cloud table says "global only", or a live call against a GCC High tenant on `graph.microsoft.us` that failed because the API is not there. Only features backed by a refusal, a document or a live failure are listed. A feature that only needs a licence is not listed, because `Test-CIPPStandardLicense` and the tenant capabilities already handle licences. Features that might be unsupported but are not proven are listed under `unverified` and are not gated.
 
-`baselineStandards` and `tests` are derived lists. A baseline standard is listed when its executor, a `"compliance": true` step, a `GraphRequest` step that calls `copilot/admin/` or its `read.cacheType` is unsupported. A test is listed when every cache type it reads is unsupported. The static test re-derives both lists and fails when a new definition is not in the matrix. It also fails when a classic standard or cache type that calls `copilot/admin/` is not listed.
+`baselineStandards` and `tests` are derived lists. A baseline standard is listed when its executor, a `"compliance": true` step, a `GraphRequest` step that calls `copilot/admin/` or its `read.cacheType` is unsupported. A test is listed when every cache type it reads is unsupported. The static test re-derives both lists and fails when a new definition is not in the matrix. It also fails when a classic standard or cache type that calls `copilot/admin/` or `copilot/costManagement/` is not listed.
 
 ### What is gated
 
@@ -34,6 +34,7 @@ Each section lists features by key, with the clouds they are unsupported in and 
 | `m365-licensing`, `mde-connector`, `mfa-connector`, `reports-office`, `audit-log-query`, `managed-tenants` | Graph/Office reports, Integrated Apps | Self-service licences, pending licence requests alert, Defender compliance policy, MFA push action, Copilot readiness cache and CopilotReady004-009, Integrated Apps baselines and cache types, audit log planner, Defender alerts |
 | `copilot-usage-reports` | Copilot adoption, trend, usage | CopilotReady015-017, Copilot usage cache types |
 | `copilot-admin` | Copilot Settings, Agent 365 Packages | CopilotSettings and CopilotLimitedMode standards and baselines, CopilotAdminSettings and CopilotPolicySettings cache types |
+| `copilot-cost-management` | Copilot Cost Management (credit balance, credit requests, usage) | CopilotSpendingPolicy baseline, CopilotSpendingPolicies cache type |
 | `global-secure-access` | Global Secure Access (filtering policies, security profiles, traffic forwarding) | Global Secure Access baselines, NetworkAccess and NetworkAccessFiltering cache types |
 | `cipp-schema-extension` | JIT Admins (exact: the template, role template, request and add pages stay; the JIT Admin nav item opens Requests and the JIT Admins tab is hidden) | JIT Admin endpoints, see below |
 

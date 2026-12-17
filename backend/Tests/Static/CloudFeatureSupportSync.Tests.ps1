@@ -21,7 +21,7 @@ BeforeAll {
     $script:UnsupportedExecutors = @('TeamsRequest', 'TeamsFederationConfiguration', 'QuarantineRequestAlert', 'DlpCompliancePolicyTemplate',
         'RetentionCompliancePolicyTemplate', 'SensitiveInfoTypeTemplate', 'SensitivityLabelTemplate', 'DefenderCompliancePolicy', 'DisableSelfServiceLicenses',
         'CopilotLimitedMode')
-    $script:UnsupportedGraphPaths = '"uri":"(https://graph\.microsoft\.com/(beta|v1\.0)/)?/?copilot/admin/'
+    $script:UnsupportedGraphPaths = '"uri":"(https://graph\.microsoft\.com/(beta|v1\.0)/)?/?copilot/(admin|costManagement)/'
 }
 
 Describe 'cloudFeatureSupport.json copies' {
@@ -84,15 +84,15 @@ Describe 'derived lists' {
         @($script:Matrix.baselineStandards.name | Sort-Object) | Should -Be @($Derived | Sort-Object -Unique)
     }
 
-    It 'lists every classic standard and cache type that calls the Copilot admin API' {
+    It 'lists every classic standard and cache type that calls the Copilot admin or cost management API' {
         $Sets = @(
             @{ Folder = 'Modules/CIPPStandards'; Prefix = 'Invoke-CIPPStandard'; Listed = @($script:Matrix.standards.name) }
             @{ Folder = 'Modules/CIPPDB'; Prefix = 'Set-CIPPDBCache'; Listed = $script:UnsupportedCache }
         )
         foreach ($Set in $Sets) {
             foreach ($File in Get-ChildItem -Path (Join-Path $script:BackendRoot $Set.Folder) -Recurse -Filter "$($Set.Prefix)*.ps1") {
-                if ([System.IO.File]::ReadAllText($File.FullName) -match 'copilot/admin/') {
-                    ($File.BaseName -replace "^$($Set.Prefix)", '') | Should -BeIn $Set.Listed -Because "$($File.Name) calls copilot/admin, which government Graph does not have"
+                if ([System.IO.File]::ReadAllText($File.FullName) -match 'copilot/(admin|costManagement)/') {
+                    ($File.BaseName -replace "^$($Set.Prefix)", '') | Should -BeIn $Set.Listed -Because "$($File.Name) calls copilot/admin or copilot/costManagement, which government Graph does not have"
                 }
             }
         }
