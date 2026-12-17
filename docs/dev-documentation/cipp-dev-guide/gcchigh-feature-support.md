@@ -35,7 +35,7 @@ Each section lists features by key, with the clouds they are unsupported in and 
 | `copilot-usage-reports` | Copilot adoption, trend, usage | CopilotReady015-017, Copilot usage cache types |
 | `copilot-admin` | Copilot Settings, Agent 365 Packages | CopilotSettings and CopilotLimitedMode standards and baselines, CopilotAdminSettings and CopilotPolicySettings cache types |
 | `copilot-cost-management` | Copilot Cost Management (credit balance, credit requests, usage) | CopilotSpendingPolicy baseline, CopilotSpendingPolicies cache type |
-| `graph-gcchigh-missing` (GCC High only; DoD untested) | - | Forms Phishing Protection and Collaboration Domain Restriction standards and baselines, Recommendation Email Notifications baseline, ZTNA21822 and ZTNA21874, the service principal sign-in activity, Forms settings, directory recommendation configuration and B2B management policy cache types |
+| `graph-gcchigh-missing` (GCC High only; DoD untested) | - | Forms Phishing Protection and Collaboration Domain Restriction standards and baselines, Recommendation Email Notifications baseline, ZTNA21822 and ZTNA21874, the service principal and app credential sign-in activity, Forms settings, directory recommendation configuration and B2B management policy cache types |
 | `global-secure-access` | Global Secure Access (filtering policies, security profiles, traffic forwarding) | Global Secure Access baselines, NetworkAccess and NetworkAccessFiltering cache types |
 | `cipp-schema-extension` | JIT Admins (exact: the template, role template, request and add pages stay; the JIT Admin nav item opens Requests and the JIT Admins tab is hidden) | JIT Admin endpoints, see below |
 

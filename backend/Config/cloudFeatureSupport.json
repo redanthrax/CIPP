@@ -58,7 +58,7 @@
     },
     "graph-gcchigh-missing": {
       "message": "Microsoft doesn't offer this setting or report in Microsoft Graph for GCC High tenants.",
-      "reason": "Uses Microsoft Graph endpoints that Graph in GCC High does not have: reports/servicePrincipalSignInActivities, admin/forms/settings, directory/recommendationConfiguration and policies/b2bManagementPolicies.",
+      "reason": "Uses Microsoft Graph endpoints that Graph in GCC High does not have: reports/servicePrincipalSignInActivities, reports/appCredentialSignInActivities, admin/forms/settings, directory/recommendationConfiguration and policies/b2bManagementPolicies.",
       "evidence": "Live test 2026-12-17 on graph.microsoft.us (beta): each endpoint returned 400 Resource not found for the segment. DoD was not tested, so it is not listed."
     },
     "cipp-schema-extension": {
@@ -1287,6 +1287,13 @@
     },
     {
       "name": "B2BManagementPolicy",
+      "unsupportedClouds": [
+        "USGovHigh"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "AppCredentialSignInActivities",
       "unsupportedClouds": [
         "USGovHigh"
       ],
