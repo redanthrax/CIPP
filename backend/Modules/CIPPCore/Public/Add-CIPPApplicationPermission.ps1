@@ -120,17 +120,42 @@ function Add-CIPPApplicationPermission {
         }
     }
 
+    # Saved permission ids are commercial ones, and many differ in government clouds: match them by name there.
+    $TenantCloud = Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter
+    $PermissionNames = $null
+    if ($TenantCloud -cne 'Commercial') {
+        $PermissionNames = @{}
+        foreach ($Entry in (Get-Content (Join-Path $env:CIPPRootPath 'Config/PermissionsTranslator.json') -Raw | ConvertFrom-Json)) { $PermissionNames[$Entry.id] = $Entry.value }
+    }
+
     # Build grants list
     $Grants = foreach ($App in $RequiredResourceAccess) {
         $svcPrincipalId = $ServicePrincipalList | Where-Object -Property AppId -EQ $App.resourceAppId
         if (!$svcPrincipalId) { continue }
 
-        foreach ($SingleResource in $App.ResourceAccess | Where-Object -Property Type -EQ 'Role') {
-            if ($CurrentRoles | Where-Object { $_.appRoleId -eq $SingleResource.id -and $_.resourceId -eq $svcPrincipalId.id }) { continue }
+        $AppRoleIds = @($App.ResourceAccess | Where-Object -Property Type -EQ 'Role' | ForEach-Object { "$($_.Id)" })
+        if ($PermissionNames) {
+            $ResourceRoles = @((New-GraphGETRequest -uri "https://graph.microsoft.com/beta/servicePrincipals/$($svcPrincipalId.id)?`$select=appRoles" -tenantid $TenantFilter -NoAuthCheck $true).appRoles)
+            $RoleIdByName = @{}
+            foreach ($Role in $ResourceRoles) { $RoleIdByName[$Role.value] = $Role.id }
+            $AppRoleIds = @(foreach ($RoleId in $AppRoleIds) {
+                    $Name = $PermissionNames[$RoleId]
+                    if ($RoleId -in $ResourceRoles.id) {
+                        $RoleId
+                    } elseif ($Name -and $RoleIdByName[$Name]) {
+                        $RoleIdByName[$Name]
+                    } else {
+                        $Results.Add("Failed to grant $($Name ?? $RoleId) on $($svcPrincipalId.displayName): it does not exist in $TenantCloud")
+                    }
+                })
+        }
+
+        foreach ($RoleId in $AppRoleIds) {
+            if ($CurrentRoles | Where-Object { $_.appRoleId -eq $RoleId -and $_.resourceId -eq $svcPrincipalId.id }) { continue }
             [pscustomobject]@{
                 principalId = $($ourSVCPrincipal.id)
                 resourceId  = $($svcPrincipalId.id)
-                appRoleId   = "$($SingleResource.Id)"
+                appRoleId   = $RoleId
             }
         }
     }
