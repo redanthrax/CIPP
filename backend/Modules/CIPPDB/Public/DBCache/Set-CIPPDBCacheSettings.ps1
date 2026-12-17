@@ -19,21 +19,25 @@ function Set-CIPPDBCacheSettings {
     try {
         Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message 'Caching directory settings' -sev Debug
 
+        # GCC High Graph has neither admin endpoint; both come from the FormsSettings entry in cloudFeatureSupport.json.
+        $AdminSettingsSupported = Test-CIPPCloudFeatureSupport -TenantFilter $TenantFilter -Type 'cacheTypes' -Name 'FormsSettings'
         $BulkRequests = @(
             [PSCustomObject]@{
                 id     = 'settings'
                 method = 'GET'
                 url    = '/settings?$top=999'
             }
-            [PSCustomObject]@{
-                id     = 'appsAndServices'
-                method = 'GET'
-                url    = '/admin/appsAndServices'
-            }
-            [PSCustomObject]@{
-                id     = 'formsSettings'
-                method = 'GET'
-                url    = '/admin/forms/settings'
+            if ($AdminSettingsSupported) {
+                [PSCustomObject]@{
+                    id     = 'appsAndServices'
+                    method = 'GET'
+                    url    = '/admin/appsAndServices'
+                }
+                [PSCustomObject]@{
+                    id     = 'formsSettings'
+                    method = 'GET'
+                    url    = '/admin/forms/settings'
+                }
             }
         )
 
@@ -50,32 +54,35 @@ function Set-CIPPDBCacheSettings {
         Add-CIPPDbItem -TenantFilter $TenantFilter -Type 'Settings' -Data $Settings -AddCount
         $Settings = $null
 
-        Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message 'Caching apps and services settings' -sev Debug
-        $AppsAndServicesResponse = $BulkResults.Where({ $_.id -eq 'appsAndServices' }, 'First')[0]
-        $AppsAndServices = @()
-        if ($AppsAndServicesResponse -and $AppsAndServicesResponse.status -eq 200) {
-            $AppsAndServices = $AppsAndServicesResponse.body
-            if ($AppsAndServices -and $AppsAndServices.PSObject.Properties.Name -contains 'settings') {
-                $AppsAndServices = $AppsAndServices.settings
+        if ($AdminSettingsSupported) {
+            Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message 'Caching apps and services settings' -sev Debug
+            $AppsAndServicesResponse = $BulkResults.Where({ $_.id -eq 'appsAndServices' }, 'First')[0]
+            $AppsAndServices = @()
+            if ($AppsAndServicesResponse -and $AppsAndServicesResponse.status -eq 200) {
+                $AppsAndServices = $AppsAndServicesResponse.body
+                if ($AppsAndServices -and $AppsAndServices.PSObject.Properties.Name -contains 'settings') {
+                    $AppsAndServices = $AppsAndServices.settings
+                }
+            } else {
+                Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message "AppsAndServices request failed in bulk response (status: $($AppsAndServicesResponse.status))" -sev Warning
             }
-        } else {
-            Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message "AppsAndServices request failed in bulk response (status: $($AppsAndServicesResponse.status))" -sev Warning
-        }
-        if (!$AppsAndServices) { $AppsAndServices = @() }
-        Add-CIPPDbItem -TenantFilter $TenantFilter -Type 'AppsAndServices' -Data $AppsAndServices -AddCount
-        $AppsAndServices = $null
+            if (!$AppsAndServices) { $AppsAndServices = @() }
+            Add-CIPPDbItem -TenantFilter $TenantFilter -Type 'AppsAndServices' -Data $AppsAndServices -AddCount
+            $AppsAndServices = $null
 
-        Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message 'Caching Forms settings' -sev Debug
-        $FormsSettingsResponse = $BulkResults.Where({ $_.id -eq 'formsSettings' }, 'First')[0]
-        $FormsSettings = @()
-        if ($FormsSettingsResponse -and $FormsSettingsResponse.status -eq 200) {
-            $FormsSettings = $FormsSettingsResponse.body
-        } else {
-            Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message "FormsSettings request failed in bulk response (status: $($FormsSettingsResponse.status))" -sev Warning
+            Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message 'Caching Forms settings' -sev Debug
+            $FormsSettingsResponse = $BulkResults.Where({ $_.id -eq 'formsSettings' }, 'First')[0]
+            $FormsSettings = @()
+            if ($FormsSettingsResponse -and $FormsSettingsResponse.status -eq 200) {
+                $FormsSettings = $FormsSettingsResponse.body
+            } else {
+                Write-LogMessage -API 'CIPPDBCache' -tenant $TenantFilter -message "FormsSettings request failed in bulk response (status: $($FormsSettingsResponse.status))" -sev Warning
+            }
+            if (!$FormsSettings) { $FormsSettings = @() }
+            Add-CIPPDbItem -TenantFilter $TenantFilter -Type 'FormsSettings' -Data $FormsSettings -AddCount
+            $FormsSettings = $null
+
         }
-        if (!$FormsSettings) { $FormsSettings = @() }
-        Add-CIPPDbItem -TenantFilter $TenantFilter -Type 'FormsSettings' -Data $FormsSettings -AddCount
-        $FormsSettings = $null
 
         $BulkResults = $null
 
