@@ -40,6 +40,7 @@ function New-GraphMultiTenantBulkRequest {
         $TokenKeys = [System.Collections.Generic.List[string]]::new()
         $TokenFetches = [System.Collections.Generic.List[CIPP.CIPPConcurrentRequest]]::new()
         $Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $PartnerIsCommercial = [string]::IsNullOrEmpty($env:CIPP_PARTNER_CLOUD) -or $env:CIPP_PARTNER_CLOUD -ceq 'Commercial'
         foreach ($Item in $TenantRequests) {
             $Tenant = [string]$Item.TenantFilter
             if (@($Item.Requests).Count -eq 0 -or -not $Seen.Add($Tenant)) { continue }
@@ -52,6 +53,10 @@ function New-GraphMultiTenantBulkRequest {
             } catch {
                 continue
             }
+            # Gov tenants use another authority and app; Get-GraphToken fetches those.
+            $DirectCloud = if ($Tenant -ne $env:TenantID -and $TokenRequest.ClientType.delegatedPrivilegeStatus -eq 'directTenant') { [string](@($TokenRequest.ClientType)[0].cloudEnvironment) }
+            $TenantIsCommercial = if ($DirectCloud) { $DirectCloud -ceq 'Commercial' } else { $PartnerIsCommercial }
+            if (-not $TenantIsCommercial) { continue }
             $Key = $TokenRequest.CacheKey
             if ([CIPP.CIPPTokenCache]::Lookup($Key, 120).Found -or [CIPP.CIPPTokenCache]::Lookup("$Key|failed", 0).Found) { continue }
             $Form = $TokenRequest.Body
@@ -91,6 +96,10 @@ function New-GraphMultiTenantBulkRequest {
         if ($SubRequests.Count -eq 0) { continue }
         try {
             $Authorization = (Get-GraphToken -tenantid $Item.TenantFilter -scope $Scope -AsApp $AsApp).Authorization
+            $TenantCloud = Get-CIPPTenantRequestCloud -TenantFilter $Item.TenantFilter
+            $TenantUrl = if ($TenantCloud -ceq 'Commercial') { $Url } else { ConvertTo-CIPPCloudUri -Uri $Url -CloudEnvironment $TenantCloud }
+            # Refetch for this cloud: a cached token may predate a cloud change in another worker.
+            if ($TenantCloud -cne 'Commercial') { $Authorization = (Get-GraphToken -tenantid $Item.TenantFilter -scope $Scope -AsApp $AsApp -RequireCloud $TenantCloud).Authorization }
         } catch {
             $Result.Error = $_.Exception.Message
             continue
@@ -98,7 +107,7 @@ function New-GraphMultiTenantBulkRequest {
         for ($i = 0; $i -lt $SubRequests.Count; $i += 20) {
             $Body = @{ requests = @($SubRequests[$i..([Math]::Min($i + 19, $SubRequests.Count - 1))]) }
             $Request = [CIPP.CIPPConcurrentRequest]::new()
-            $Request.Uri = $Url
+            $Request.Uri = $TenantUrl
             $Request.Method = 'POST'
             $Request.Body = [CIPP.CippJson]::ToJson($Body, 100) ?? (ConvertTo-Json -InputObject $Body -Compress -Depth 100)
             $Request.ContentType = 'application/json; charset=utf-8'

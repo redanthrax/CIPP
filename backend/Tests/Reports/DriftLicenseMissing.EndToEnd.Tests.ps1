@@ -12,6 +12,8 @@ BeforeAll {
     function Remove-CIPPAzDataTableEntity { param($TableName, $Entity) }
     function Get-TenantGroups { param() }
     function Get-CIPPTenantLookup { param() }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
+    function Test-CIPPCloudFeatureSupport { param($Type, $Name, $CloudEnvironment) $true }
     function Test-CIPPStandardLicense { param($StandardName, $TenantFilter, $Preset) }
     function New-GraphBulkRequest { param($Requests, $tenantid, $asapp) }
     function New-CIPPAlertTemplate { param($Format, $Data, $CIPPURL, $Tenant, $InputObject, $AuditLogLink) }

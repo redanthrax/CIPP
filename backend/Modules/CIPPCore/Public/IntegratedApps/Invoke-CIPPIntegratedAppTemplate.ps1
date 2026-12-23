@@ -134,7 +134,10 @@ function Invoke-CIPPIntegratedAppTemplate {
                 foreach ($Field in $Fields.GetEnumerator()) { $Form.Add([System.Net.Http.StringContent]::new($Field.Value), $Field.Key) }
                 # The CIPP REST helpers only send string bodies; multipart goes out with CIPP's token directly.
                 $TokenHeaders = Get-GraphToken -tenantid $TenantFilter -scope $Scope
-                $Uploaded = (Invoke-RestMethod -Uri "$Base/apps/uploadCustomApp?workloads=AzureActiveDirectory,WXPO,MetaOS,SharePoint" -Method POST -Headers $TokenHeaders -Body $Form).appDetail
+                $UploadUri = "$Base/apps/uploadCustomApp?workloads=AzureActiveDirectory,WXPO,MetaOS,SharePoint"
+                $RequestCloud = Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter
+                if ($RequestCloud -cne 'Commercial') { $UploadUri = ConvertTo-CIPPCloudUri -Uri $UploadUri -CloudEnvironment $RequestCloud }
+                $Uploaded = (Invoke-RestMethod -Uri $UploadUri -Method POST -Headers $TokenHeaders -Body $Form).appDetail
             } finally {
                 $Form.Dispose()
             }

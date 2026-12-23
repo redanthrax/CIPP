@@ -172,18 +172,22 @@ describe('filterMenuItems', () => {
 
     it.each([
       ['Logbook', 'CIPP.Logs.Read', 'CIPP > Settings > Logbook'],
-      ['Report Builder', 'CIPP.ReportBuilder.Read', 'Tools > General > Report Builder'],
+      [
+        'Report Builder',
+        'CIPP.ReportBuilder.Read',
+        'Tools > General > Report Builder',
+      ],
       [
         'Template Library',
         'CIPP.TemplateLibrary.Read',
         'Tools > Template Tools > Template Library',
       ],
-      ['Catalog', 'CIPP.TemplateLibrary.Read', 'Tools > Template Tools > Catalog'],
       [
-        'IP Database',
-        'CIPP.IPDatabase.Read',
-        'Tools > Lookups > IP Database',
+        'Catalog',
+        'CIPP.TemplateLibrary.Read',
+        'Tools > Template Tools > Catalog',
       ],
+      ['IP Database', 'CIPP.IPDatabase.Read', 'Tools > Lookups > IP Database'],
       [
         'Breach Lookup',
         'CIPP.BreachLookup.Read',
@@ -236,5 +240,179 @@ describe('applyCustomMenu', () => {
     expect(
       pagePaths(applyCustomMenu(tree, { ...menu, autoAdd: false }))
     ).toEqual(['Identity > Users'])
+  })
+})
+
+describe('filterMenuItems cloudEnvironment', () => {
+  const cloudMenu = [
+    {
+      title: 'Security',
+      type: 'header',
+      items: [
+        {
+          title: 'Compliance',
+          items: [
+            {
+              title: 'DLP',
+              path: '/example/policies',
+              permissions: ['Security.*'],
+              unsupportedClouds: ['USGovHigh', 'USGovDoD'],
+            },
+            {
+              title: 'DLP Templates',
+              path: '/example/policy-templates',
+              permissions: ['Security.*'],
+            },
+          ],
+        },
+        {
+          title: 'Voice',
+          items: [
+            {
+              title: 'Business Voice',
+              path: '/teams-share/teams/business-voice',
+              permissions: ['Security.*'],
+              unsupportedClouds: ['USGovHigh'],
+            },
+          ],
+        },
+      ],
+    },
+  ]
+  const permissions = ['Security.Read']
+
+  it('hides nothing for Commercial, no cloud or AllTenants (undefined)', () => {
+    const all = filterMenuItems(cloudMenu, { permissions })
+    expect(
+      filterMenuItems(cloudMenu, {
+        permissions,
+        cloudEnvironment: 'Commercial',
+      })
+    ).toEqual(all)
+    expect(
+      filterMenuItems(cloudMenu, { permissions, cloudEnvironment: undefined })
+    ).toEqual(all)
+    expect(pagePaths(all)).toHaveLength(3)
+  })
+
+  it('hides pages listing the cloud and drops groups left empty', () => {
+    expect(
+      pagePaths(
+        filterMenuItems(cloudMenu, {
+          permissions,
+          cloudEnvironment: 'USGovHigh',
+        })
+      )
+    ).toEqual(['Security > Compliance > DLP Templates'])
+    expect(
+      pagePaths(
+        filterMenuItems(cloudMenu, {
+          permissions,
+          cloudEnvironment: 'USGovDoD',
+        })
+      )
+    ).toEqual([
+      'Security > Compliance > DLP Templates',
+      'Security > Voice > Business Voice',
+    ])
+  })
+
+  it('still applies permissions and hiddenPages with a cloud', () => {
+    expect(
+      filterMenuItems(cloudMenu, {
+        permissions: ['Other.Read'],
+        cloudEnvironment: 'USGovHigh',
+      })
+    ).toEqual([])
+    expect(
+      filterMenuItems(cloudMenu, {
+        permissions,
+        cloudEnvironment: 'USGovDoD',
+        hiddenPages: ['/example/policy-templates'],
+      }).map((item) => item.title)
+    ).toEqual(['Security'])
+  })
+
+  describe('against the real navigation config', () => {
+    const everyPermission = [
+      ...new Set(
+        leafPages(nativeMenuItems).flatMap((page) =>
+          (page.permissions ?? []).flatMap((perm) => [
+            perm.replace('*', 'Read'),
+            perm.replace('*', 'ReadWrite'),
+          ])
+        )
+      ),
+    ]
+
+    it('shows a Commercial tenant exactly the menu it shows without a cloud', () => {
+      expect(
+        filterMenuItems(nativeMenuItems, {
+          permissions: everyPermission,
+          cloudEnvironment: 'Commercial',
+        })
+      ).toEqual(
+        filterMenuItems(nativeMenuItems, { permissions: everyPermission })
+      )
+    })
+
+    it('hides the matrix pages for a GCC High tenant and keeps everything else', () => {
+      const all = leafPages(
+        filterMenuItems(nativeMenuItems, { permissions: everyPermission })
+      ).map((p) => p.path)
+      const gov = leafPages(
+        filterMenuItems(nativeMenuItems, {
+          permissions: everyPermission,
+          cloudEnvironment: 'USGovHigh',
+        })
+      ).map((p) => p.path)
+      const hidden = all.filter((path) => !gov.includes(path))
+      expect(hidden.sort()).toEqual(
+        [
+          '/copilot/agent365/packages',
+          '/copilot/cost-management',
+          '/copilot/settings',
+          '/tenant/gsa/filtering-policies',
+          '/tenant/gsa/security-profiles',
+          '/tenant/gsa/traffic-forwarding',
+        ].sort()
+      )
+      for (const page of [
+        'dlp',
+        'retention',
+        'labels',
+        'sit',
+        'label-policies',
+      ]) {
+        expect(gov).toContain(`/security/compliance/${page}`)
+      }
+    })
+
+    const jitItem = (cloudEnvironment) =>
+      leafPages(
+        filterMenuItems(nativeMenuItems, {
+          permissions: everyPermission,
+          cloudEnvironment,
+        })
+      ).find((page) => page.title === 'JIT Admin')
+
+    it('gives every cloud the unchanged JIT Admin item, the same object as the config', () => {
+      const configItem = leafPages(nativeMenuItems).find(
+        (page) => page.title === 'JIT Admin'
+      )
+      expect(configItem.path).toBe('/identity/administration/jit-admin')
+      for (const cloud of ['Commercial', undefined, 'USGovHigh', 'USGovDoD'])
+        expect(jitItem(cloud)).toBe(configItem)
+      // every Commercial page is the config's own object, so nothing about the menu changed
+      const configPages = leafPages(nativeMenuItems)
+      for (const page of leafPages(
+        filterMenuItems(nativeMenuItems, {
+          permissions: everyPermission,
+          cloudEnvironment: 'Commercial',
+        })
+      )) {
+        expect(configPages).toContain(page)
+      }
+    })
   })
 })

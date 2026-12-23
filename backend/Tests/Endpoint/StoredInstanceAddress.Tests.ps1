@@ -63,6 +63,7 @@ BeforeAll {
     function Get-CIPPRolePermissions { param($RoleName) }
     function Get-CippAccessScopeVersion { 'v1' }
     function Get-CIPPAuthentication { }
+    function Get-CIPPGovAppId { }
     function Get-CippKeyVaultName { }
     function Get-CippKeyVaultSecret { param($VaultName, $Name, [switch]$AsPlainText) }
     function New-GraphBulkRequest { param($Requests, $tenantid, $NoAuthCheck) }

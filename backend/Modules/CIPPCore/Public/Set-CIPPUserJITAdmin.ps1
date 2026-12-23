@@ -86,7 +86,7 @@ function Set-CIPPUserJITAdmin {
         switch ($Action) {
             'Create' {
                 $Password = New-passwordString
-                $Schema = Get-CIPPSchemaExtensions | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
+                $Schema = Get-CIPPSchemaExtensions -TenantFilter $TenantFilter | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
 
                 $Body = @{
                     givenName         = $User.FirstName

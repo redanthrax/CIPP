@@ -5,7 +5,7 @@ BeforeAll {
     if (-not ([System.Management.Automation.PSTypeName]'HttpStatusCode').Type) {
         $TypeAccelerators::Add('HttpStatusCode', [System.Net.HttpStatusCode])
     }
-    function Get-CIPPSchemaExtensions { }
+    function Get-CIPPSchemaExtensions { param($TenantFilter) }
     function Get-CIPPJITAdminAllowedRoles { param($Headers) }
     function Get-CIPPTenantLookup { }
     function Get-CippTable { param($tablename) @{ TableName = $tablename } }
@@ -42,5 +42,6 @@ Describe 'Invoke-ListJITAdmin' {
         $Rows.Where({ $_.id -eq 'user-1' }).jitAdminEndTaskId | Should -Be 't-upn'
         $Rows.Where({ $_.id -eq 'guest-id' }).jitAdminEndTaskId | Should -Be 't-id'
         $Rows.Where({ $_.id -eq 'user-3' }).jitAdminEndTaskId | Should -BeNullOrEmpty
+        Should -Invoke Get-CIPPSchemaExtensions -Times 1 -Exactly -ParameterFilter { $TenantFilter -eq 'contoso.com' }
     }
 }

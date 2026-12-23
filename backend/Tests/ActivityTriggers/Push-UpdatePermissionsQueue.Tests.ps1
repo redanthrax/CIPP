@@ -7,6 +7,8 @@ BeforeAll {
         Select-Object -First 1 -ExpandProperty FullName
     if (-not $FunctionPath) { throw 'Could not locate Push-UpdatePermissionsQueue.ps1 under Modules/' }
 
+    Add-Type -Path (Join-Path $RepoRoot 'Shared/CIPPSharp/bin/CIPPSharp.dll')
+
     # Stubs so Mock has commands to replace.
     function Get-CIPPTable { param($TableName) @{ Context = 'stub' } }
     function Get-CIPPAzDataTableEntity { param($Context, $Filter) }
@@ -18,6 +20,9 @@ BeforeAll {
     function Set-CIPPSAMAdminRoles { param($TenantFilter) }
     function Write-LogMessage { param($message, $tenant, $tenantId, $API, $Sev, $Headers, $LogData) }
     function Get-CippException { param($Exception) @{ NormalizedError = "$Exception" } }
+    function Get-CIPPGovAppId { }
+    function New-GraphGetRequest { param($uri, $tenantid, $NoAuthCheck) }
+    function New-GraphPOSTRequest { param($uri, $type, $body, $tenantid, $NoAuthCheck) }
 
     . $FunctionPath
 
@@ -329,6 +334,99 @@ Describe 'Push-UpdatePermissionsQueue CPV consent gate' {
             $script:WrittenRow.LastStatus | Should -Be 'Failed'
             $script:WrittenRow.LastError | Should -Match 'AADSTS65001'
         }
+    }
+}
+
+Describe 'Push-UpdatePermissionsQueue government tenants' {
+    BeforeEach {
+        $script:WrittenRow = $null
+        Mock -CommandName Get-CIPPAzDataTableEntity -MockWith { @() }
+        Mock -CommandName Add-CIPPAzDataTableEntity -MockWith { $script:WrittenRow = $Entity }
+        Mock -CommandName Set-CIPPCPVConsent -MockWith { }
+        Mock -CommandName Add-CIPPApplicationPermission -MockWith { @('Succeeded') }
+        Mock -CommandName Add-CIPPDelegatedPermission -MockWith { @('Succeeded') }
+        Mock -CommandName Set-CIPPSAMAdminRoles -MockWith { }
+        Mock -CommandName Write-LogMessage -MockWith { }
+        Mock -CommandName Get-CIPPTable -MockWith { @{ Context = 'stub' } }
+    }
+
+    It 'skips every grant for a <Cloud> <Status> tenant and logs why' -TestCases @(
+        @{ Cloud = 'USGovHigh'; Status = 'directTenant' }
+        @{ Cloud = 'USGovDoD'; Status = 'directTenant' }
+        @{ Cloud = 'USGovHigh'; Status = 'granularDelegatedAdminPrivileges' }
+    ) {
+        param($Cloud, $Status)
+        $script:Cloud = $Cloud; $script:Status = $Status
+        Mock -CommandName Get-Tenants -MockWith { [pscustomobject]@{ customerId = $script:Item.customerId; delegatedPrivilegeStatus = $script:Status; cloudEnvironment = $script:Cloud } }
+
+        Push-UpdatePermissionsQueue -Item $script:Item
+
+        Should -Invoke Set-CIPPCPVConsent -Times 0
+        Should -Invoke Add-CIPPApplicationPermission -Times 0
+        Should -Invoke Add-CIPPDelegatedPermission -Times 0
+        Should -Invoke Set-CIPPSAMAdminRoles -Times 0
+        Should -Invoke Write-LogMessage -ParameterFilter { $message -like '*Skipped the permission update*' -and $Sev -eq 'Info' }
+        $script:WrittenRow.LastStatus | Should -Be 'Skipped'
+        $script:WrittenRow.ContainsKey('LastError') | Should -BeFalse
+    }
+
+    Context 'unpublished delegated scopes for the Azure Government app' {
+        BeforeAll {
+            $script:SavedRoot = $env:CIPPRootPath
+            $env:CIPPRootPath = Join-Path $RepoRoot ''
+        }
+        AfterAll { $env:CIPPRootPath = $script:SavedRoot }
+        BeforeEach {
+            $script:Posts = [System.Collections.Generic.List[object]]::new()
+            Mock -CommandName Get-Tenants -MockWith { [pscustomobject]@{ customerId = $script:Item.customerId; delegatedPrivilegeStatus = 'directTenant'; cloudEnvironment = 'USGovHigh' } }
+            Mock -CommandName Get-CIPPGovAppId -MockWith { 'gov-app' }
+            Mock -CommandName New-GraphPOSTRequest -MockWith { $script:Posts.Add([pscustomobject]@{ Uri = $uri; Type = $type; Body = ($body | ConvertFrom-Json) }) }
+            Mock -CommandName New-GraphGetRequest -MockWith {
+                switch -Wildcard ($uri) {
+                    "*servicePrincipals(appId='gov-app')*" { [pscustomobject]@{ id = 'gov-sp' } }
+                    '*oauth2PermissionGrants*' { $script:Grants }
+                    "*servicePrincipals(appId='00000006-0000-0ff1-ce00-000000000000')*" { [pscustomobject]@{ id = 'portal-sp'; displayName = 'Microsoft Office 365 Portal' } }
+                    "*servicePrincipals(appId='00000002-0000-0ff1-ce00-000000000000')*" { [pscustomobject]@{ id = 'exo-sp'; displayName = 'Office 365 Exchange Online' } }
+                    default { throw 'Resource not found' }
+                }
+            }
+        }
+
+        It 'adds only the missing scopes, keeping existing grants, and skips resources the tenant lacks' {
+            $script:Grants = @([pscustomobject]@{ id = 'g-exo'; resourceId = 'exo-sp'; consentType = 'AllPrincipals'; scope = 'Exchange.Manage' })
+
+            Push-UpdatePermissionsQueue -Item $script:Item
+
+            $script:Posts.Count | Should -Be 2
+            $Patch = $script:Posts.Where({ $_.Type -eq 'PATCH' })[0]
+            $Patch.Uri | Should -BeLike '*/oauth2PermissionGrants/g-exo'
+            $Patch.Body.scope | Should -Be 'Exchange.Manage Group.ReadWrite.All.Sdp User-OnPremisesSyncBehavior.ReadWrite.All.Sdp'
+            $Create = $script:Posts.Where({ $_.Type -ne 'PATCH' })[0]
+            $Create.Body.resourceId | Should -Be 'portal-sp'
+            $Create.Body.clientId | Should -Be 'gov-sp'
+            $Create.Body.scope | Should -Be 'M365AdminPortal.IntegratedApps.ReadWrite user_impersonation'
+            Should -Invoke Write-LogMessage -ParameterFilter { $message -like '*Microsoft Office 365 Portal (M365AdminPortal.IntegratedApps.ReadWrite, user_impersonation)*' }
+            $script:WrittenRow.LastStatus | Should -Be 'Skipped'
+        }
+
+        It 'changes nothing when every scope is already granted' {
+            $script:Grants = @(
+                [pscustomobject]@{ id = 'g-exo'; resourceId = 'exo-sp'; consentType = 'AllPrincipals'; scope = 'Exchange.Manage Group.ReadWrite.All.Sdp User-OnPremisesSyncBehavior.ReadWrite.All.Sdp' }
+                [pscustomobject]@{ id = 'g-portal'; resourceId = 'portal-sp'; consentType = 'AllPrincipals'; scope = 'user_impersonation M365AdminPortal.IntegratedApps.ReadWrite' }
+            )
+
+            Push-UpdatePermissionsQueue -Item $script:Item
+
+            $script:Posts.Count | Should -Be 0
+            Should -Invoke Write-LogMessage -Times 0 -ParameterFilter { $message -like '*Granted the Azure Government app*' }
+        }
+    }
+
+    It 'still pushes permissions for a Commercial tenant' {
+        Mock -CommandName Get-Tenants -MockWith { [pscustomobject]@{ customerId = $script:Item.customerId; delegatedPrivilegeStatus = 'directTenant'; cloudEnvironment = 'Commercial' } }
+        Push-UpdatePermissionsQueue -Item $script:Item
+        Should -Invoke Add-CIPPApplicationPermission -Times 1
+        $script:WrittenRow.LastStatus | Should -Be 'Success'
     }
 }
 

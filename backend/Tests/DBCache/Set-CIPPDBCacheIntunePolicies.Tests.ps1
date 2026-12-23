@@ -9,6 +9,8 @@ BeforeAll {
     . (Get-ChildItem -Path (Join-Path $RepoRoot 'Modules') -Recurse -Filter 'Get-CIPPIntunePolicyListDefinitions.ps1' | Select-Object -First 1).FullName
 
     function Test-CIPPStandardLicense { $true }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) $script:Cloud ?? 'Commercial' }
+    function Test-CIPPCloudFeatureSupport { param($Type, $Name, $CloudEnvironment) $Name -ne 'IntuneHardwareConfigurations' }
     function Get-CIPPIntuneReportRows { param($TenantFilter, $Uri, $Filter, $Select, $OrderBy, $PageSize) , @() }
     function Write-LogMessage { param($API, $tenant, $message, $sev) }
     function Get-CIPPOmaSettingDecryptedValue { param($DeviceConfiguration, $DeviceConfigurationId, $TenantFilter) }
@@ -20,6 +22,7 @@ BeforeAll {
         param($Requests, $tenantid)
         $script:BulkSizes.Add(@($Requests).Count)
         foreach ($Request in @($Requests)) {
+            if ($null -ne $script:RequestIds) { $script:RequestIds.Add([string]$Request.id) }
             $Value = if ($Request.url -like '*/assignments') {
                 @([pscustomobject]@{ id = "$($Request.id)-assignment" })
             } elseif ($Request.url -like '*/deviceStatuses*') {
@@ -53,6 +56,29 @@ Describe 'Set-CIPPDBCacheIntunePolicies' {
     It 'fetches device statuses 20 policies at a time and writes every policy' {
         ($script:BulkSizes -join ',') | Should -Match '(^|,)20,20,5(,|$)'
         foreach ($i in 1..45) { $script:Written["IntuneDeviceConfigurations_cfg-$i"].id | Should -Be "cfg-$i-status" }
+    }
+}
+
+Describe 'Set-CIPPDBCacheIntunePolicies cloud support' {
+    BeforeEach {
+        $script:Written = @{}
+        $script:BulkSizes = [System.Collections.Generic.List[int]]::new()
+        $script:RequestIds = [System.Collections.Generic.List[string]]::new()
+    }
+    AfterEach { $script:Cloud = $null; $script:RequestIds = $null }
+
+    It 'requests BIOS configurations for a commercial tenant' {
+        Set-CIPPDBCacheIntunePolicies -TenantFilter 'contoso.com' 3>$null
+        $script:RequestIds | Should -Contain 'hardwareConfigurations'
+    }
+
+    It 'skips BIOS configurations for a GCC High tenant and records them as empty' {
+        $script:Cloud = 'USGovHigh'
+        Set-CIPPDBCacheIntunePolicies -TenantFilter 'gov.onmicrosoft.us' 3>$null
+        $script:RequestIds | Should -Not -Contain 'hardwareConfigurations'
+        $script:Written.ContainsKey('IntuneHardwareConfigurations') | Should -BeTrue
+        @($script:Written['IntuneHardwareConfigurations']).Count | Should -Be 0
+        $script:RequestIds | Should -Contain 'DeviceConfigurations'
     }
 }
 

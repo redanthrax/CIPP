@@ -340,6 +340,10 @@ function Get-CIPPDrift {
                         method = 'GET'
                     }
                 )
+                $TenantCloud = Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter
+                if ($TenantCloud -cne 'Commercial' -and -not (Test-CIPPCloudFeatureSupport -Type 'cacheTypes' -Name 'IntuneHardwareConfigurations' -CloudEnvironment $TenantCloud)) {
+                    $IntuneRequests = @($IntuneRequests.Where({ $_.id -ne 'deviceManagement/hardwareConfigurations' }))
+                }
 
                 $TenantIntunePolicies = [System.Collections.Generic.List[object]]::new()
 

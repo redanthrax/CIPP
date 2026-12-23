@@ -1,0 +1,537 @@
+{
+  "$comment": "Features a tenant's Microsoft cloud does not support. Edit frontend/src/data/cloudFeatureSupport.json and copy it to backend/Config/cloudFeatureSupport.json; backend/Tests/Static/CloudFeatureSupportSync.Tests.ps1 checks both copies and the derived lists. Commercial is never listed: an entry only ever applies to the clouds in its unsupportedClouds.",
+  "sources": {
+    "m365-licensing": {
+      "message": "Microsoft 365 self-service purchase and licence request settings from CIPP only work for commercial tenants.",
+      "reason": "Uses licensing.m365.microsoft.com, which has no government host, and the admin center's licensing API, which answered with errors on a GCC High tenant (2026-12-22).",
+      "evidence": "Request helper refusal, docs/dev-documentation/cipp-dev-guide/gcchigh-endpoint-audit.md"
+    },
+    "mde-connector": {
+      "message": "Connecting Microsoft Defender for Endpoint to Intune from CIPP doesn't work for DoD tenants yet.",
+      "reason": "Turns on the Defender for Endpoint connector through the Defender portal's provisioning API (Enable-CIPPMDEConnector). Its GCC High host is known; the DoD host is not, so DoD tenants are refused.",
+      "evidence": "2026-12-22: the GCC High Defender portal's runtime config (serviceUrls.responseApiPortal) names mde-rsp-apiportal-ff-usgv.securitycenter.windows.us; it answered the connector status call with CIPP's gov Defender token from inside Azure. It only answers Azure networks. No DoD tenant was available."
+    },
+    "copilot-usage-reports": {
+      "message": "Copilot readiness checks are only available for commercial tenants.",
+      "reason": "The Copilot readiness activity report (reports.office.com getCopilotReadinessActivityUserDetail) returns no rows for a GCC High tenant with Exchange activity, so these checks would mark every licensed user inactive.",
+      "evidence": "Live test 2026-12-22 on a GCC High tenant: reports.office365.us/odataux/getCopilotReadinessActivityUserDetail answered with 0 rows. The Graph Copilot usage reports (getMicrosoft365CopilotUsageUserDetail, UserCountSummary, UserCountTrend) answer in GCC High, so the usage report pages are not blocked."
+    },
+    "managed-tenants": {
+      "message": "This uses Microsoft 365 Lighthouse, which only covers commercial tenants.",
+      "reason": "Reads the partner's Microsoft 365 Lighthouse data (tenantRelationships/managedTenants), which is available in the global service only and never lists a government tenant.",
+      "evidence": "https://learn.microsoft.com/graph/api/managedtenants-managedtenant-list-tenants?view=graph-rest-beta (global only); live test 2026-11-11: 400 Resource not found for the segment"
+    },
+    "audit-log-query": {
+      "message": "Microsoft Purview audit log searches from CIPP only work for commercial tenants.",
+      "reason": "Creates Purview audit log searches (security/auditLog/queries), which are available in the global service only.",
+      "evidence": "https://learn.microsoft.com/graph/api/security-auditcoreroot-list-auditlogqueries?view=graph-rest-beta (global only). 2026-12-22 on a licensed GCC High tenant: graph.microsoft.us serves the path but every call fails with AADSTS500011 for the resource https://search.l4.auditing.usgovtrafficmanager.net/, which has no service principal in the tenant, still two hours after unified audit logging was turned on."
+    },
+    "copilot-admin": {
+      "message": "Microsoft doesn't offer Microsoft 365 Copilot settings for government tenants.",
+      "reason": "Uses the Microsoft 365 Copilot admin API (copilot/admin/settings, copilot/admin/policySettings, copilot/admin/catalog), which Microsoft Graph in GCC High does not have.",
+      "evidence": "Live test 2026-11-11 on graph.microsoft.us: beta/copilot/admin/settings and beta/copilot/admin/catalog/packages returned 400 Resource not found for the segment 'admin'. DoD is listed because Microsoft 365 Copilot is not offered there either. Re-checked 2026-12-22: copilot/admin/settings, policySettings and catalog/packages still return \"Resource not found for the segment 'admin'\" on graph.microsoft.us/beta."
+    },
+    "copilot-cost-management": {
+      "message": "Microsoft 365 Copilot cost management (credits, credit requests and spending policies) isn't available for government tenants.",
+      "reason": "Uses Microsoft 365 Copilot cost management (copilot/costManagement: credit balance, credit requests, usage reports, spending policies), which Microsoft Graph in GCC High does not have.",
+      "evidence": "Live test 2026-12-17 on graph.microsoft.us: beta and v1.0 copilot/costManagement returned Resource not found for the segment 'costManagement'. DoD is listed because Microsoft 365 Copilot is not offered there either. Re-checked 2026-12-22: copilot/costManagement still returns \"Resource not found for the segment 'costManagement'\" on graph.microsoft.us/beta."
+    },
+    "graph-gcchigh-missing": {
+      "message": "Microsoft doesn't offer this setting or report in Microsoft Graph for GCC High or DoD tenants.",
+      "reason": "Uses Microsoft Graph endpoints that Graph in GCC High does not have: reports/servicePrincipalSignInActivities, reports/appCredentialSignInActivities, admin/forms/settings, admin/appsAndServices, directory/recommendationConfiguration, policies/b2bManagementPolicies, identityGovernance/lifecycleWorkflows/lifecyclePolicies (v1.0), deviceManagement/hardwareConfigurations (Intune BIOS configuration profiles) and the Windows Backup and Restore enrollment setting.",
+      "evidence": "Live test 2026-12-17 on graph.microsoft.us (beta): each endpoint returned 400 Resource not found for the segment. 2026-12-22: lifecyclePolicies is absent from graph.microsoft.us/v1.0/$metadata, and the beta path refuses it with insufficient privileges even with LifecyclePolicies-AgentId.Read.All granted; hardwareConfigurations returned 403 with delegated and app-only tokens on a licensed tenant, and the GCC High Intune admin center offers no BIOS configuration template and no Windows Backup and Restore enrollment option. DoD is listed on the assumption that it offers the same features as GCC High; it was not tested."
+    },
+    "global-secure-access": {
+      "message": "Microsoft Entra Global Secure Access isn't available for GCC High or DoD tenants.",
+      "reason": "Uses Microsoft Entra Global Secure Access (Graph networkAccess: traffic forwarding profiles, filtering policies, security profiles), which is not supported in GCC High or DoD.",
+      "evidence": "https://learn.microsoft.com/entra/global-secure-access/reference-current-known-limitations (Global Secure Access In Government Cloud limitations: available in GCC, \"isn't yet supported in the US Government Community Cloud High (GCC-H), Department of Defense cloud\") Re-checked 2026-12-22: graph.microsoft.us/beta/networkAccess/tenantStatus answers (an offboarded tenant), and forwardingProfiles and filteringPolicies return 403. Microsoft does not document Global Secure Access for GCC High or DoD, and it could not be onboarded to test, so it stays blocked."
+    }
+  },
+  "pages": [
+    {
+      "path": "/copilot/settings",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "path": "/copilot/agent365/packages",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "path": "/tenant/gsa/filtering-policies",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "path": "/tenant/gsa/security-profiles",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "path": "/tenant/gsa/traffic-forwarding",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "path": "/copilot/cost-management",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-cost-management"
+    }
+  ],
+  "actions": [
+    {
+      "url": "/api/ListAgentLifecyclePolicies",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    }
+  ],
+  "standards": [
+    {
+      "name": "DefenderCompliancePolicy",
+      "unsupportedClouds": [
+        "USGovDoD"
+      ],
+      "source": "mde-connector"
+    },
+    {
+      "name": "DisableSelfServiceLicenses",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "m365-licensing"
+    },
+    {
+      "name": "CopilotSettings",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "name": "CopilotLimitedMode",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "name": "FormsPhishingProtection",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "CollaborationDomainRestriction",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "WindowsBackupRestore",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    }
+  ],
+  "baselineStandards": [
+    {
+      "name": "CopilotLimitedMode",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "name": "CopilotSettings",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "name": "DefenderCompliancePolicy",
+      "unsupportedClouds": [
+        "USGovDoD"
+      ],
+      "source": "mde-connector"
+    },
+    {
+      "name": "DisableSelfServiceLicenses",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "m365-licensing"
+    },
+    {
+      "name": "GlobalSecureAccessCompliantNetwork",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "name": "GlobalSecureAccessInternetAccess",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "name": "GlobalSecureAccessM365Profile",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "name": "GlobalSecureAccessProfileTemplate",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "name": "GlobalSecureAccessSetup",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "name": "CopilotSpendingPolicy",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-cost-management"
+    },
+    {
+      "name": "CollaborationDomainRestriction",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "RecommendationEmailNotifications",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "FormsPhishingProtection",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "WindowsBackupRestore",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    }
+  ],
+  "alerts": [
+    {
+      "name": "DefenderStatus",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "managed-tenants"
+    },
+    {
+      "name": "DefenderMalware",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "managed-tenants"
+    },
+    {
+      "name": "LicenseRequests",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "m365-licensing"
+    }
+  ],
+  "tests": [
+    {
+      "name": "CopilotReady004",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-usage-reports"
+    },
+    {
+      "name": "CopilotReady005",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-usage-reports"
+    },
+    {
+      "name": "CopilotReady006",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-usage-reports"
+    },
+    {
+      "name": "CopilotReady007",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-usage-reports"
+    },
+    {
+      "name": "CopilotReady008",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-usage-reports"
+    },
+    {
+      "name": "CopilotReady009",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-usage-reports"
+    },
+    {
+      "name": "ZTNA21822",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "ZTNA21874",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    }
+  ],
+  "cacheTypes": [
+    {
+      "name": "IntuneHardwareConfigurations",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "SelfServicePurchaseProducts",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "m365-licensing"
+    },
+    {
+      "name": "CopilotReadinessActivity",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-usage-reports"
+    },
+    {
+      "name": "CopilotAdminSettings",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "name": "CopilotPolicySettings",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-admin"
+    },
+    {
+      "name": "NetworkAccess",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "name": "NetworkAccessFiltering",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "global-secure-access"
+    },
+    {
+      "name": "CopilotSpendingPolicies",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "copilot-cost-management"
+    },
+    {
+      "name": "ServicePrincipalSignInActivities",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "FormsSettings",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "DirectoryRecommendationConfiguration",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "B2BManagementPolicy",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    },
+    {
+      "name": "AppCredentialSignInActivities",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "graph-gcchigh-missing"
+    }
+  ],
+  "timers": [
+    {
+      "name": "AuditLogSearch",
+      "unsupportedClouds": [
+        "USGovHigh",
+        "USGovDoD"
+      ],
+      "source": "audit-log-query"
+    }
+  ],
+  "unverified": [
+    {
+      "feature": "Defender for Endpoint deployment form (AddDefenderDeployment)",
+      "affects": "Page /security/defender/deployment",
+      "note": "The form deploys to the tenants picked in it, so it is not hidden by the selected tenant. Its MDE connector step works for GCC High tenants and is refused for DoD tenants, per tenant."
+    },
+    {
+      "feature": "Audit log search creation from the UI (ExecAuditLogSearch)",
+      "affects": "Search tab on /tenant/administration/audit-logs",
+      "note": "Confirmed on a licensed GCC High tenant (see the audit-log-query evidence): creating a search fails because the government audit search backend is not provisioned. The rest of the page (webhook-based audit logs) is not affected, so the page stays visible."
+    }
+  ],
+  "portalHosts": {
+    "$comment": "Microsoft admin portal hosts for a government tenant's links: a commercial portal host maps to the cloud's portal host, or to null when Microsoft documents no government admin URL for it (the link is not shown). Only the host is replaced. Sources (learn.microsoft.com): portal.azure.us - /azure/azure-government/compare-azure-government-global-azure and /graph/deployments; intune.microsoft.us - /intune/fundamentals/endpoints-us-government ('Microsoft Intune admin center: https://intune.microsoft.us/'); entra.microsoft.us - /entra/fundamentals/faq (Entra admin center URLs: *.entra.microsoft.us); security.microsoft.us (GCC High) and security.apps.mil (DoD) - /defender-endpoint/gov ('Portal URLs'); high.admin.powerplatform.microsoft.us (GCC High) and admin.appsplatform.us (DoD) - /power-platform/admin/powerapps-us-government; purview.microsoft.us (GCC High) and purview.apps.mil (DoD) - /purview/sit-get-started-exact-data-match-based-sits-overview ('Portal links for your subscription': Microsoft Purview portal); admin.gov.teams.microsoft.us (GCC High) and admin.dod.teams.microsoft.us (DoD) - the government Teams admin centers (GCC High verified signed in, 2026-12-22; DoD by DNS). No documented government admin URL was found for the Microsoft 365 admin center partner links (delegatedOrg, BeginClientSession), the Exchange admin center (its page names only admin.cloud.microsoft/exchange), the retired compliance portal (compliance.microsoft.com; the endpoint lists name compliance.microsoft.us and compliance.apps.mil as network endpoints only, not as a portal) or the Power BI admin portal.",
+    "USGovHigh": {
+      "portal.azure.com": "portal.azure.us",
+      "aad.portal.azure.com": "portal.azure.us",
+      "entra.microsoft.com": "entra.microsoft.us",
+      "intune.microsoft.com": "intune.microsoft.us",
+      "endpoint.microsoft.com": "intune.microsoft.us",
+      "security.microsoft.com": "security.microsoft.us",
+      "admin.powerplatform.microsoft.com": "high.admin.powerplatform.microsoft.us",
+      "admin.cloud.microsoft": null,
+      "admin.microsoft.com": null,
+      "portal.office.com": null,
+      "admin.exchange.microsoft.com": null,
+      "admin.teams.microsoft.com": "admin.gov.teams.microsoft.us",
+      "purview.microsoft.com": "purview.microsoft.us",
+      "compliance.microsoft.com": null,
+      "app.powerbi.com": null
+    },
+    "USGovDoD": {
+      "portal.azure.com": "portal.azure.us",
+      "aad.portal.azure.com": "portal.azure.us",
+      "entra.microsoft.com": "entra.microsoft.us",
+      "intune.microsoft.com": "intune.microsoft.us",
+      "endpoint.microsoft.com": "intune.microsoft.us",
+      "security.microsoft.com": "security.apps.mil",
+      "admin.powerplatform.microsoft.com": "admin.appsplatform.us",
+      "admin.cloud.microsoft": null,
+      "admin.microsoft.com": null,
+      "portal.office.com": null,
+      "admin.exchange.microsoft.com": null,
+      "admin.teams.microsoft.com": "admin.dod.teams.microsoft.us",
+      "purview.microsoft.com": "purview.apps.mil",
+      "compliance.microsoft.com": null,
+      "app.powerbi.com": null
+    }
+  }
+}

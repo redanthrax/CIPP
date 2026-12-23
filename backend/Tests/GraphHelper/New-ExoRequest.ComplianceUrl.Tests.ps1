@@ -8,6 +8,7 @@ BeforeAll {
     function Get-CIPPTable { param($tablename) @{ TableName = $tablename } }
     function Add-CIPPAzDataTableEntity { param($TableName, $Entity, [switch]$Force) $script:Stored = $Entity.ComplianceUrl }
     function Write-Information { param($MessageData) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
     function Invoke-CIPPRestMethod {
         param($Uri, $Method, $Body, $Headers, $ContentType, $ResponseHeadersVariable, $MaximumRedirection, [switch]$SkipHttpErrorCheck, $StatusCodeVariable, $TimeoutSec)
         if ($null -ne $MaximumRedirection) {

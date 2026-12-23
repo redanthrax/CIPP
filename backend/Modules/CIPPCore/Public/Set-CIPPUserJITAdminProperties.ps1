@@ -11,7 +11,7 @@ function Set-CIPPUserJITAdminProperties {
         [string]$CreatedBy
     )
     try {
-        $Schema = Get-CIPPSchemaExtensions | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
+        $Schema = Get-CIPPSchemaExtensions -TenantFilter $TenantFilter | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
         if ($Clear.IsPresent) {
             $Body = [PSCustomObject]@{
                 "$($Schema.id)" = @{

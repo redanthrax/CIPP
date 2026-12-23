@@ -2,8 +2,19 @@ function Get-CIPPSchemaExtensions {
     [CmdletBinding()]
     Param(
         [switch]$Update,
-        $Headers
+        $Headers,
+        [string]$TenantFilter
     )
+
+    $GraphSplat = @{ NoAuthCheck = $true; AsApp = $true }
+    $OwnerAppId = $env:ApplicationID
+    $Partition = 'SchemaExtension'
+    # Tenants outside the partner's cloud sign in with the Azure Government app, so their extension is that app's.
+    if ($TenantFilter -and $TenantFilter -notin @('AllTenants', 'PartnerTenant') -and (Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter) -cne (Get-CIPPPartnerCloudEnvironment)) {
+        $GraphSplat.tenantid = $TenantFilter
+        $OwnerAppId = Get-CIPPGovAppId
+        $Partition = 'SchemaExtensionGov'
+    }
 
     # Get definitions file
     $SchemaDefinitionsPath = Join-Path $env:CIPPRootPath 'Config\schemaDefinitions.json'
@@ -14,7 +25,7 @@ function Get-CIPPSchemaExtensions {
     # check CustomData table for schema extensions
     $CustomDataTable = Get-CippTable -tablename 'CustomData'
     try {
-        $SchemaExtensions = Get-CIPPAzDataTableEntity @CustomDataTable -Filter "PartitionKey eq 'SchemaExtension'"
+        $SchemaExtensions = Get-CIPPAzDataTableEntity @CustomDataTable -Filter "PartitionKey eq '$Partition'"
     } catch {
         $SchemaExtensions = @()
     }
@@ -24,7 +35,7 @@ function Get-CIPPSchemaExtensions {
         if ($SchemaExtensions -notcontains $_.id -or $Update.IsPresent) {
             Write-Information "Adding Schema Extension for $($_.id) to table"
             $Schema = @{
-                PartitionKey = 'SchemaExtension'
+                PartitionKey = $Partition
                 RowKey       = [string]$_.id
                 JSON         = [string]($_ | ConvertTo-Json -Depth 5 -Compress)
             }
@@ -32,10 +43,10 @@ function Get-CIPPSchemaExtensions {
         }
     }
     if (!$SchemaExtensions) {
-        $SchemaExtensions = Get-CIPPAzDataTableEntity @CustomDataTable -Filter "PartitionKey eq 'SchemaExtension'"
+        $SchemaExtensions = Get-CIPPAzDataTableEntity @CustomDataTable -Filter "PartitionKey eq '$Partition'"
     }
 
-    $Schemas = New-GraphGetRequest -uri "https://graph.microsoft.com/beta/schemaExtensions?`$filter=owner eq '$($env:ApplicationID)'" -NoAuthCheck $true -AsApp $true | Where-Object { $_.status -ne 'Deprecated' }
+    $Schemas = New-GraphGetRequest -uri "https://graph.microsoft.com/beta/schemaExtensions?`$filter=owner eq '$OwnerAppId'" @GraphSplat | Where-Object { $_.status -ne 'Deprecated' }
 
     foreach ($SchemaExtension in $SchemaExtensions) {
         $SchemaFound = $false
@@ -60,8 +71,8 @@ function Get-CIPPSchemaExtensions {
                     Write-Information "Updating $($Schema.id)"
                     $Json = ConvertTo-Json -Depth 5 -InputObject $Patch
                     Write-Verbose $Json
-                    $null = New-GraphPOSTRequest -type PATCH -Uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" -Body $Json -AsApp $true -NoAuthCheck $true
-                    $Schema = New-GraphGETRequest -uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" -AsApp $true -NoAuthCheck $true
+                    $null = New-GraphPOSTRequest -type PATCH -Uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" -Body $Json @GraphSplat
+                    $Schema = New-GraphGETRequest -uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" @GraphSplat
                     Write-LogMessage -headers $Headers -message "Updated Schema Extension: $($SchemaDefinition.id)" -API 'Get-CIPPSchemaExtensions' -Sev 'Info' -LogData $Body
                 }
                 if ($Patch.status -eq 'Deprecated') {
@@ -79,15 +90,15 @@ function Get-CIPPSchemaExtensions {
         if (!$SchemaFound) {
             Write-Information "Creating Schema Extension for $($SchemaDefinition.id)"
             $Json = ConvertTo-Json -Depth 5 -InputObject ($SchemaDefinition | Select-Object -ExcludeProperty status)
-            $Schema = New-GraphPOSTRequest -type POST -Uri 'https://graph.microsoft.com/v1.0/schemaExtensions' -Body $Json -AsApp $true -NoAuthCheck $true
+            $Schema = New-GraphPOSTRequest -type POST -Uri 'https://graph.microsoft.com/v1.0/schemaExtensions' -Body $Json @GraphSplat
 
             if ($SchemaDefinition.status -ne 'InDevelopment') {
                 $Patch = [PSCustomObject]@{
                     status = $SchemaDefinition.status
                 }
                 $PatchJson = ConvertTo-Json -Depth 5 -InputObject $Patch
-                $null = New-GraphPOSTRequest -type PATCH -Uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" -Body $PatchJson -AsApp $true -NoAuthCheck $true
-                $Schema = New-GraphGETRequest -uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" -AsApp $true -NoAuthCheck $true
+                $null = New-GraphPOSTRequest -type PATCH -Uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" -Body $PatchJson @GraphSplat
+                $Schema = New-GraphGETRequest -uri "https://graph.microsoft.com/v1.0/schemaExtensions/$($Schema.id)" @GraphSplat
             }
             try {
                 $OldSchema = $SchemaExtensions | Where-Object { $Schema.id -match $_.RowKey }
@@ -113,7 +124,7 @@ function Get-CIPPSchemaExtensions {
             if (!$SchemaFound) {
                 $Json = ConvertTo-Json -Depth 5 -InputObject $_
                 $SchemaEntity = @{
-                    PartitionKey = 'SchemaExtension'
+                    PartitionKey = $Partition
                     RowKey       = [string]($_.id -split '_' | Select-Object -Last 1)
                     JSON         = [string]$Json
                 }

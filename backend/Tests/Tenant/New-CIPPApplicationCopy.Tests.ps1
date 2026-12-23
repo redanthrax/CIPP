@@ -10,8 +10,10 @@ BeforeAll {
     function Add-CIPPDelegatedPermission { [CmdletBinding()] param($RequiredResourceAccess, $ApplicationId, $TenantFilter) }
     # Returns nothing: no additional partner tenants, so the customer is never treated as a partner.
     function Get-CIPPPartnerTenant { [CmdletBinding()] param($PartnerTenantId, [switch]$IncludeDisabled) }
+    function Get-CIPPTenantRequestCloud { [CmdletBinding()] param($TenantFilter) 'Commercial' }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Add-CIPPApplicationPermission.ps1')
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/GraphHelper/ConvertTo-CIPPCloudResourceAccess.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/New-CIPPApplicationCopy.ps1')
 
     $script:Tenant = 'contoso.onmicrosoft.com'
@@ -52,6 +54,47 @@ Describe 'Add-CIPPApplicationPermission service principal lookup' {
         { Add-CIPPApplicationPermission -RequiredResourceAccess $script:Access -ApplicationId $script:AppId -TenantFilter $script:Tenant } |
             Should -Throw "*$script:AppId was not found*"
         Should -Invoke New-GraphGETRequest -Times 0 -ParameterFilter { $uri -like '*appRoleAssignments' }
+    }
+}
+
+Describe 'Add-CIPPApplicationPermission permission ids by cloud' {
+    BeforeAll {
+        $script:SavedRoot = $env:CIPPRootPath
+        $env:CIPPRootPath = $TestDrive
+        New-Item -ItemType Directory -Path (Join-Path $TestDrive 'Config') -Force | Out-Null
+        '[{"id":"com-role","value":"Policy.ReadWrite.ConsentRequest"},{"id":"gone-role","value":"Gone.Permission"}]' | Set-Content -Path (Join-Path $TestDrive 'Config/PermissionsTranslator.json')
+        $script:CloudAccess = @([pscustomobject]@{ resourceAppId = $script:Graph; resourceAccess = @(
+                    [pscustomobject]@{ id = 'com-role'; type = 'Role' }
+                    [pscustomobject]@{ id = 'same-role'; type = 'Role' }
+                    [pscustomobject]@{ id = 'gone-role'; type = 'Role' }
+                ) })
+    }
+    AfterAll { $env:CIPPRootPath = $script:SavedRoot }
+
+    BeforeEach {
+        Mock Write-LogMessage {}
+        Mock Clear-CippTokenCache {}
+        Mock New-GraphGETRequest {
+            if ($uri -like '*servicePrincipals[?]*') { return @([pscustomobject]@{ appId = $script:AppId; id = 'app-sp'; displayName = 'Test app' }, [pscustomobject]@{ appId = $script:Graph; id = 'graph-sp'; displayName = 'Microsoft Graph' }) }
+            if ($uri -like "*servicePrincipals(appId='$script:Graph')?*appRoles*") { return [pscustomobject]@{ displayName = 'Microsoft Graph'; appRoles = @([pscustomobject]@{ id = 'gov-role'; value = 'Policy.ReadWrite.ConsentRequest' }, [pscustomobject]@{ id = 'same-role'; value = 'User.Read.All' }) } }
+            @()
+        }
+        $script:Granted = @()
+        Mock New-GraphBulkRequest { $script:Granted = @($Requests.body.appRoleId); @($Requests | ForEach-Object { [pscustomobject]@{ id = $_.id; status = 201 } }) }
+    }
+
+    It 'grants the ids the government tenant uses and reports a permission its cloud does not have' {
+        Mock Get-CIPPTenantRequestCloud { 'USGovHigh' }
+        $Output = Add-CIPPApplicationPermission -RequiredResourceAccess $script:CloudAccess -ApplicationId $script:AppId -TenantFilter 'gov.us'
+        $script:Granted | Sort-Object | Should -Be @('gov-role', 'same-role')
+        ($Output -join ' ') | Should -BeLike '*Failed to grant Gone.Permission on Microsoft Graph: it does not exist in USGovHigh*'
+    }
+
+    It 'sends the saved ids unchanged for a commercial tenant without reading the translator' {
+        $Output = Add-CIPPApplicationPermission -RequiredResourceAccess $script:CloudAccess -ApplicationId $script:AppId -TenantFilter $script:Tenant
+        $script:Granted | Sort-Object | Should -Be @('com-role', 'gone-role', 'same-role')
+        Should -Invoke New-GraphGETRequest -Times 0 -ParameterFilter { $uri -like '*appRoles*' }
+        @($Output).Where({ $_ -like 'Failed*' }) | Should -BeNullOrEmpty
     }
 }
 

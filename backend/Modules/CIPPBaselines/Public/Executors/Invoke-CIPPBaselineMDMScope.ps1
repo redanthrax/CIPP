@@ -23,10 +23,11 @@ function Invoke-CIPPBaselineMDMScope {
     $Uri = 'https://graph.microsoft.com/beta/policies/mobileDeviceManagementPolicies/0000000a-0000-0000-c000-000000000000'
     $Headers = @{ 'Accept-Language' = 0 }
 
+    $MdmUrls = (Get-CIPPCloudEndpoint -CloudEnvironment (Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter)).IntuneMdmUrls
     $UrlBody = @{
-        termsOfUseUrl = 'https://portal.manage.microsoft.com/TermsofUse.aspx'
-        discoveryUrl  = 'https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc'
-        complianceUrl = 'https://portal.manage.microsoft.com/?portalAction=Compliance'
+        termsOfUseUrl = $MdmUrls.termsOfUseUrl
+        discoveryUrl  = $MdmUrls.discoveryUrl
+        complianceUrl = $MdmUrls.complianceUrl
     } | ConvertTo-Json
     $null = New-GraphPostRequest -tenantid $TenantFilter -uri $Uri -type PATCH -body $UrlBody -asApp $false -AddedHeaders $Headers -ContentType 'application/json; charset=utf-8'
 

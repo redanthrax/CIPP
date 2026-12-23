@@ -59,6 +59,16 @@ function Set-CIPPDBCacheIntunePolicies {
             $PolicyTypes.Add($LegacyType)
         }
 
+        $TenantCloud = Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter
+        if ($TenantCloud -cne 'Commercial') {
+            foreach ($PolicyType in @($PolicyTypes)) {
+                if (-not (Test-CIPPCloudFeatureSupport -Type 'cacheTypes' -Name $PolicyType.CacheType -CloudEnvironment $TenantCloud)) {
+                    $null = $PolicyTypes.Remove($PolicyType)
+                    Add-CIPPDbItem -TenantFilter $TenantFilter -Type $PolicyType.CacheType -Data @() -AddCount -ClearOnEmpty
+                }
+            }
+        }
+
         $PolicyRequests = [System.Collections.Generic.List[object]]::new()
         $PolicyRequests.Add([PSCustomObject]@{
                 id     = 'Groups'

@@ -1,7 +1,7 @@
 function New-TeamsRequestV2 {
     <#
     .SYNOPSIS
-        Talks to the Teams admin ConfigAPI (api.interfaces.records.teams.microsoft.com)
+        Talks to the Teams admin ConfigAPI (api.interfaces.records.teams.microsoft.com, or the tenant cloud's host)
         directly, instead of the MicrosoftTeams PowerShell module.
 
     .DESCRIPTION
@@ -119,13 +119,20 @@ function New-TeamsRequestV2 {
     $ConfigType = if ($IsPathRequest) { '' } else { $Type -replace '^(Get|Set|New|Remove|Grant|Revoke)-Cs', '' }
     if ($ConfigType -and $TypeAliases.ContainsKey($ConfigType)) { $ConfigType = $TypeAliases[$ConfigType] }
 
+    $RequestCloud = Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter
+
     # ---- token ----
     $TokenSplat = @{ tenantid = $TenantFilter; scope = '48ac35b8-9aa8-4d74-927d-1f4a14a0b239/.default' }
+    if ($RequestCloud -cne 'Commercial') {
+        # The app-id scope can't be routed to a cloud; its government service principal lists the cloud's address.
+        $TokenSplat['scope'] = 'https://api.interfaces.records.teams.microsoft.com/.default'
+        $TokenSplat['RequireCloud'] = $RequestCloud
+    }
     if ($AsApp) { $TokenSplat['AsApp'] = $true }
     $TeamsToken = (Get-GraphToken @TokenSplat).Authorization -replace 'Bearer '
 
     # ---- endpoint + forest (service discovery optional) ----
-    $ApiHost = 'api.interfaces.records.teams.microsoft.com'
+    $ApiHost = (Get-CIPPCloudEndpoint -CloudEnvironment $RequestCloud).ServiceHosts['Teams']
     $Forest = $null
     $AdminServiceEndpoint = $null
     $AdminDomain = $null

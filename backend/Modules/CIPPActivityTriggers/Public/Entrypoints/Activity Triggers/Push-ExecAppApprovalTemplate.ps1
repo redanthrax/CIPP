@@ -102,6 +102,11 @@ function Push-ExecAppApprovalTemplate {
                 }
             }
 
+            # The app object takes the ids its cloud uses; grants still take the saved ids, which they translate by name.
+            $CloudAccess = ConvertTo-CIPPCloudResourceAccess -RequiredResourceAccess $ApplicationManifest.requiredResourceAccess -TenantFilter $Item.Tenant
+            $AppAccess = $ApplicationManifest.requiredResourceAccess
+            if ($CloudAccess) { $AppAccess = $CloudAccess.RequiredResourceAccess }
+
             # Check for existing application by display name
             $ServicePrincipalList = New-GraphGETRequest -uri "https://graph.microsoft.com/beta/servicePrincipals?`$select=AppId,id,displayName&`$top=999" -tenantid $Item.Tenant
             $ExistingApp = $ServicePrincipalList | Where-Object { $_.displayName -eq $TemplateData.AppName }
@@ -113,13 +118,13 @@ function Push-ExecAppApprovalTemplate {
 
                 # compare permissions
                 $ExistingPermissions = $App.requiredResourceAccess | ConvertTo-Json -Depth 10
-                $NewPermissions = $ApplicationManifest.requiredResourceAccess | ConvertTo-Json -Depth 10
+                $NewPermissions = $AppAccess | ConvertTo-Json -Depth 10
                 if ($ExistingPermissions -ne $NewPermissions) {
                     Write-LogMessage -message "Updating permissions for existing application '$($TemplateData.AppName)' in tenant $($Item.Tenant)" -tenant $Item.Tenant -API 'Add App Manifest' -sev Info
 
                     # Update permissions for existing application
                     $UpdateBody = @{
-                        requiredResourceAccess = $ApplicationManifest.requiredResourceAccess
+                        requiredResourceAccess = $AppAccess
                     } | ConvertTo-Json -Depth 10
                     $null = New-GraphPostRequest -type PATCH -uri "https://graph.microsoft.com/beta/applications(appId='$($ExistingApp.appId)')" -tenantid $Item.Tenant -body $UpdateBody
 
@@ -140,6 +145,7 @@ function Push-ExecAppApprovalTemplate {
             }
             # Graph rejects both on create; redirectUriSettings carries the URIs and their indexes.
             if ($CleanManifest.web.redirectUriSettings) { $CleanManifest.web.PSObject.Properties.Remove('redirectUris') }
+            if ($CloudAccess) { $CleanManifest.requiredResourceAccess = $AppAccess }
 
             # Create the application from manifest
             try {
@@ -155,8 +161,10 @@ function Push-ExecAppApprovalTemplate {
                     Write-LogMessage -message "Successfully deployed Application Manifest $($TemplateData.AppName) to tenant $($Item.Tenant). Application ID: $($CreatedApp.appId)" -tenant $Item.Tenant -API 'Add App Manifest' -sev Info
 
                     if ($CreatedApp.requiredResourceAccess) {
-                        Add-CIPPDelegatedPermission -RequiredResourceAccess $CreatedApp.requiredResourceAccess -ApplicationId $CreatedApp.appId -Tenantfilter $Item.Tenant
-                        Add-CIPPApplicationPermission -RequiredResourceAccess $CreatedApp.requiredResourceAccess -ApplicationId $CreatedApp.appId -Tenantfilter $Item.Tenant
+                        $GrantAccess = $CreatedApp.requiredResourceAccess
+                        if ($CloudAccess) { $GrantAccess = $ApplicationManifest.requiredResourceAccess }
+                        Add-CIPPDelegatedPermission -RequiredResourceAccess $GrantAccess -ApplicationId $CreatedApp.appId -Tenantfilter $Item.Tenant
+                        Add-CIPPApplicationPermission -RequiredResourceAccess $GrantAccess -ApplicationId $CreatedApp.appId -Tenantfilter $Item.Tenant
                     }
                 } else {
                     Write-LogMessage -message "Application Manifest deployment failed - no application ID returned for $($TemplateData.AppName) in tenant $($Item.Tenant)" -tenant $Item.Tenant -API 'Add App Manifest' -sev Error

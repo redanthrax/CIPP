@@ -3,6 +3,7 @@
 # that a cached secret is reused without provisioning, and that a cache miss provisions and stores one.
 
 BeforeAll {
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
     $RepoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSCommandPath))
 
     function New-GraphGetRequest { param($uri, $tenantid, $AsApp) }
@@ -17,6 +18,7 @@ BeforeAll {
     function Write-LogMessage { param($headers, $API, $tenant, $message, $sev) }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/GraphHelper/New-CIPPMFAConnectorToken.ps1')
+    . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/GraphHelper/Get-CIPPCloudEndpoint.ps1')
 
     $script:TenantGuid = '11111111-1111-1111-1111-111111111111'
     $script:MFAAppID = '981f26a1-7f43-403b-a875-f8b09b8cd720'

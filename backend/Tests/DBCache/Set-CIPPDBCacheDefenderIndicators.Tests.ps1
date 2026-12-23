@@ -2,6 +2,7 @@ BeforeAll {
     $RepoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSCommandPath))
 
     function Assert-CIPPMicrosoftHost { param($Uri) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
     function Get-AuthorisedRequest { param($Uri, $TenantID) $true }
     function Get-GraphToken { param($tenantid, $scope, $AsApp, $SkipCache, [switch]$UseCertificate) @{ Authorization = 'Bearer test' } }
     function Get-CippUserAgent { param([switch]$SharePoint) 'test' }

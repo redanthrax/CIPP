@@ -3,7 +3,7 @@ function Get-CIPPBaselineMDMScopeState {
     .SYNOPSIS
         Prepare hook for MDMScope: the Intune MDM enrollment policy's URLs and user scope.
     .DESCRIPTION
-        Grades Microsoft's three fixed Intune URLs plus the appliesTo scope, and - only in
+        Grades the three Intune URLs for the tenant's cloud plus the appliesTo scope, and - only in
         'selected' scope - whether the configured custom group is among the included
         groups. The cache carries includedGroups expanded to display names for exactly this
         check.
@@ -24,10 +24,11 @@ function Get-CIPPBaselineMDMScopeState {
     $CustomGroup = "$($Item.Variables.customGroup)"
     if ($AppliesTo -eq 'selected' -and [string]::IsNullOrWhiteSpace($CustomGroup)) { return @{ Current = $null; ConfigError = $true } }
 
+    $MdmUrls = (Get-CIPPCloudEndpoint -CloudEnvironment (Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter)).IntuneMdmUrls
     $Expected = [PSCustomObject]@{
-        termsOfUseUrl = 'https://portal.manage.microsoft.com/TermsofUse.aspx'
-        discoveryUrl  = 'https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc'
-        complianceUrl = 'https://portal.manage.microsoft.com/?portalAction=Compliance'
+        termsOfUseUrl = $MdmUrls.termsOfUseUrl
+        discoveryUrl  = $MdmUrls.discoveryUrl
+        complianceUrl = $MdmUrls.complianceUrl
         appliesTo     = $AppliesTo
     }
     $Current = [PSCustomObject]@{

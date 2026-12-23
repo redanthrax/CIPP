@@ -14,6 +14,8 @@ BeforeAll {
         )
     }
     function Write-LogMessage { param($API, $tenant, $message, $sev) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
+    function Test-CIPPCloudFeatureSupport { param($Type, $Name, $CloudEnvironment) $true }
 
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CIPPIntunePolicyListDefinitions.ps1')
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/ConvertTo-CIPPIntunePolicyListItem.ps1')

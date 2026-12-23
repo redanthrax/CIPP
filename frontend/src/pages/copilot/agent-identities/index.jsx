@@ -6,19 +6,24 @@ import { useSettings } from '../../../hooks/use-settings'
 import { usePermissions } from '../../../hooks/use-permissions.js'
 import { CippIcons } from '../../../utils/icon-registry'
 import { getCippError } from '../../../utils/get-cipp-error'
+import { useTenantCloudEnvironment } from '../../../hooks/use-tenant-cloud'
+import { getCloudSupportEntry, isCloudSupported } from '../../../utils/cloud-feature-support'
 
 const title = 'Agent Identities'
 
 // One line per agent lifecycle policy, so admins can see what will disable their agents.
 const LifecyclePolicies = ({ tenant }) => {
+  const cloudSupported = isCloudSupported('actions', '/api/ListAgentLifecyclePolicies', useTenantCloudEnvironment())
   const policies = ApiGetCall({
     url: '/api/ListAgentLifecyclePolicies',
     data: { tenantFilter: tenant },
     queryKey: `ListAgentLifecyclePolicies-${tenant}`,
-    waiting: !!tenant && tenant !== 'AllTenants',
+    waiting: !!tenant && tenant !== 'AllTenants' && cloudSupported,
   })
 
   if (!tenant || tenant === 'AllTenants') return null
+  if (!cloudSupported)
+    return <Alert severity="info">{getCloudSupportEntry('actions', '/api/ListAgentLifecyclePolicies').message}</Alert>
   if (policies.isFetching) return <Skeleton variant="rounded" height={72} />
   if (policies.isError)
     return <Alert severity="warning">{getCippError(policies.error)}</Alert>

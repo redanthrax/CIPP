@@ -120,6 +120,15 @@ function Add-CIPPApplicationPermission {
         }
     }
 
+    # Saved permission ids are commercial ones, and many differ in government clouds.
+    $CloudAccess = ConvertTo-CIPPCloudResourceAccess -RequiredResourceAccess $RequiredResourceAccess -TenantFilter $TenantFilter
+    if ($CloudAccess) {
+        $RequiredResourceAccess = $CloudAccess.RequiredResourceAccess
+        foreach ($Permission in $CloudAccess.Missing.Where({ $_.Type -eq 'Role' })) {
+            $Results.Add("Failed to grant $($Permission.Name) on $($Permission.Resource): it does not exist in $($CloudAccess.CloudEnvironment)")
+        }
+    }
+
     # Build grants list
     $Grants = foreach ($App in $RequiredResourceAccess) {
         $svcPrincipalId = $ServicePrincipalList | Where-Object -Property AppId -EQ $App.resourceAppId

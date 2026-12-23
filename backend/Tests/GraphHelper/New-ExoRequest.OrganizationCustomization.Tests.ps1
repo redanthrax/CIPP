@@ -12,6 +12,7 @@ BeforeAll {
     function Write-LogMessage { param($API, $tenant, $message, $Sev, $LogData, $headers) }
     function Get-CippException { param($Exception) @{ NormalizedError = "$Exception" } }
     function Write-Information { param($MessageData) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
 
     . $FunctionPath
 

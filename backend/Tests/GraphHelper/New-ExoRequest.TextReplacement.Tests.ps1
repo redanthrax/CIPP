@@ -8,6 +8,7 @@ BeforeAll {
     function Get-CIPPTextReplacement { param($TenantFilter, $Text, [switch]$EscapeForJson) $Text }
     function Invoke-CIPPRestMethod { param($Uri, $Method, $Body, $Headers, $ContentType, $ResponseHeadersVariable, $MaximumRedirection, [switch]$SkipHttpErrorCheck, $StatusCodeVariable, $TimeoutSec) }
     function Write-Information { param($MessageData) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
 
     . $FunctionPath
 }

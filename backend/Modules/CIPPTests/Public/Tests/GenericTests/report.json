@@ -15,5 +15,8 @@
     "GenericTest009",
     "GenericTest010",
     "GenericTest011"
+  ],
+  "DevicesTests": [
+    "GenericTest012"
   ]
 }

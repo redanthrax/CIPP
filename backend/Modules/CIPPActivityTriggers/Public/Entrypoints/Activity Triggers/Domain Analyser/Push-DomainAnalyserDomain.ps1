@@ -312,9 +312,11 @@ function Push-DomainAnalyserDomain {
         $EnrollmentResult = Resolve-DnsHttpsQuery -Domain "enterpriseenrollment.$Domain" -RecordType CNAME
         if ($EnrollmentResult.Answer) {
             $EnrollmentCNAME = ($EnrollmentResult.Answer | Where-Object { $_.type -eq 5 }).data -replace '\.$'
-            if ($EnrollmentCNAME -eq 'enterpriseenrollment-s.manage.microsoft.com') {
+            $EnrollmentCloud = if ($Tenant.TenantGUID) { Get-CIPPTenantRequestCloud -TenantFilter $Tenant.TenantGUID } else { 'Commercial' }
+            $EnrollmentTarget = (Get-CIPPCloudEndpoint -CloudEnvironment $EnrollmentCloud).IntuneEnrollmentCname
+            if ($EnrollmentCNAME -eq $EnrollmentTarget) {
                 $Result.EnterpriseEnrollment = 'Correct'
-            } elseif ($EnrollmentCNAME -eq 'enterpriseenrollment.manage.microsoft.com') {
+            } elseif ($EnrollmentCloud -ceq 'Commercial' -and $EnrollmentCNAME -eq 'enterpriseenrollment.manage.microsoft.com') {
                 $Result.EnterpriseEnrollment = 'Legacy'
                 & $Explain 'Intune Enrollment' 'Enterprise Enrollment CNAME points to legacy endpoint (enterpriseenrollment.manage.microsoft.com)'
             } else {

@@ -84,23 +84,31 @@ function Enable-CIPPMDEConnector {
 
     # Build a prioritized endpoint list based on tenant country
     $PrioritizedEndpoints = [System.Collections.Generic.List[string]]::new()
-    try {
-        $OrgInfo = New-GraphGetRequest -uri 'https://graph.microsoft.com/beta/organization' -tenantid $TenantFilter
-        $CountryCode = $OrgInfo.countryLetterCode
-        if ($CountryCode -and $RegionPriority.ContainsKey($CountryCode)) {
-            $PrefixHints = $RegionPriority[$CountryCode]
-            foreach ($endpoint in $AllEndpoints) {
-                foreach ($prefix in $PrefixHints) {
-                    if ($endpoint -like "*-prd-$prefix.*") {
-                        $PrioritizedEndpoints.Add($endpoint)
-                        break
+    $TenantCloud = Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter
+    if ($TenantCloud -cne 'Commercial') {
+        $GovHost = (Get-CIPPCloudEndpoint -CloudEnvironment $TenantCloud).MdeConnectorHost
+        if (-not $GovHost) { throw [System.ArgumentException]::new("The Defender for Endpoint connector can't be turned on from CIPP for $TenantCloud tenants.") }
+        $PrioritizedEndpoints.Add($GovHost)
+        $AllEndpoints = @()
+    } else {
+        try {
+            $OrgInfo = New-GraphGetRequest -uri 'https://graph.microsoft.com/beta/organization' -tenantid $TenantFilter
+            $CountryCode = $OrgInfo.countryLetterCode
+            if ($CountryCode -and $RegionPriority.ContainsKey($CountryCode)) {
+                $PrefixHints = $RegionPriority[$CountryCode]
+                foreach ($endpoint in $AllEndpoints) {
+                    foreach ($prefix in $PrefixHints) {
+                        if ($endpoint -like "*-prd-$prefix.*") {
+                            $PrioritizedEndpoints.Add($endpoint)
+                            break
+                        }
                     }
                 }
             }
+            Write-Information "MDE connector provisioning for $TenantFilter (country: $CountryCode): prioritized $($PrioritizedEndpoints.Count) regional endpoint(s)"
+        } catch {
+            Write-Information "Could not retrieve org country for $TenantFilter - will try all endpoints"
         }
-        Write-Information "MDE connector provisioning for $TenantFilter (country: $CountryCode): prioritized $($PrioritizedEndpoints.Count) regional endpoint(s)"
-    } catch {
-        Write-Information "Could not retrieve org country for $TenantFilter - will try all endpoints"
     }
 
     # Append remaining endpoints that weren't already prioritized

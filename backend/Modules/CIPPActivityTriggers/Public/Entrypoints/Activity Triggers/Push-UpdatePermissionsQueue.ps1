@@ -26,6 +26,45 @@ function Push-UpdatePermissionsQueue {
 
         $Tenant = Get-Tenants -TenantFilter $Item.customerId -IncludeErrors
 
+        # Gov direct tenants use the Azure Government app, consented at sign-in; these steps use commercial hosts.
+        $TenantCloud = @($Tenant)[0].cloudEnvironment
+        if ($TenantCloud -and $TenantCloud -cne 'Commercial') {
+            $Status = 'Skipped'
+            $SkipMessage = "Permission push is not supported for $TenantCloud tenants yet; the Azure Government app uses the permissions consented at sign-in."
+            # Unpublished delegated scopes can't be added in the Azure portal, so CIPP grants them; existing scopes are kept.
+            $GovAppId = Get-CIPPGovAppId
+            if ($GovAppId) {
+                try {
+                    $AdditionalPermissions = Get-Content (Join-Path $env:CIPPRootPath 'Config/AdditionalPermissions.json') -Raw | ConvertFrom-Json
+                    $GovClient = New-GraphGetRequest -uri "https://graph.microsoft.com/v1.0/servicePrincipals(appId='$GovAppId')?`$select=id" -tenantid $Item.customerId -NoAuthCheck $true
+                    $GovGrants = @(New-GraphGetRequest -uri "https://graph.microsoft.com/v1.0/oauth2PermissionGrants?`$filter=clientId eq '$($GovClient.id)'" -tenantid $Item.customerId -NoAuthCheck $true)
+                    $GrantsAdded = foreach ($Resource in $AdditionalPermissions) {
+                        $ResourceSp = try { New-GraphGetRequest -uri "https://graph.microsoft.com/v1.0/servicePrincipals(appId='$($Resource.resourceAppId)')?`$select=id,displayName" -tenantid $Item.customerId -NoAuthCheck $true } catch { $null }
+                        if (-not $ResourceSp.id) { continue }
+                        $Grant = $GovGrants.Where({ $_.resourceId -eq $ResourceSp.id -and $_.consentType -eq 'AllPrincipals' }, 'First')[0]
+                        $CurrentScopes = @(([string]$Grant.scope).Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+                        $MissingScopes = @(foreach ($Access in $Resource.resourceAccess) { if ($Access.type -eq 'Scope' -and $Access.id -notin $CurrentScopes) { $Access.id } })
+                        if ($MissingScopes.Count -eq 0) { continue }
+                        $Scope = (@($CurrentScopes) + $MissingScopes) -join ' '
+                        if ($Grant) {
+                            $null = New-GraphPOSTRequest -uri "https://graph.microsoft.com/v1.0/oauth2PermissionGrants/$($Grant.id)" -type PATCH -body ([CIPP.CippJson]::ToJson(@{ scope = $Scope }, 3)) -tenantid $Item.customerId -NoAuthCheck $true
+                        } else {
+                            $null = New-GraphPOSTRequest -uri 'https://graph.microsoft.com/v1.0/oauth2PermissionGrants' -body ([CIPP.CippJson]::ToJson(@{ clientId = $GovClient.id; consentType = 'AllPrincipals'; resourceId = $ResourceSp.id; scope = $Scope }, 3)) -tenantid $Item.customerId -NoAuthCheck $true
+                        }
+                        "$($ResourceSp.displayName) ($($MissingScopes -join ', '))"
+                    }
+                    if ($GrantsAdded) {
+                        Write-LogMessage -tenant $Item.defaultDomainName -tenantId $Item.customerId -message "Granted the Azure Government app delegated permissions the Azure portal can't add: $(@($GrantsAdded) -join '; ')" -Sev 'Info' -API 'UpdatePermissionsQueue'
+                    }
+                } catch {
+                    $ErrorMessage = Get-CippException -Exception $_
+                    Write-LogMessage -tenant $Item.defaultDomainName -tenantId $Item.customerId -message "Could not grant the Azure Government app its additional delegated permissions: $($ErrorMessage.NormalizedError)" -Sev 'Warning' -API 'UpdatePermissionsQueue' -LogData $ErrorMessage
+                }
+            }
+            Write-LogMessage -tenant $Item.defaultDomainName -tenantId $Item.customerId -message "Skipped the permission update for $($Item.displayName): $SkipMessage" -Sev 'Info' -API 'UpdatePermissionsQueue'
+            return
+        }
+
         $ConsentRow = $CPVRows | Where-Object { $_.applicationId -eq $env:ApplicationID } | Select-Object -First 1
 
         # The finally block writes a row even on failure, so existence alone does not prove

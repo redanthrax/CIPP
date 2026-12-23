@@ -286,7 +286,7 @@ function Get-CIPPTextReplacement {
     }
 
     if ($Text -match '%cippuserschema%') {
-        $Schema = Get-CIPPSchemaExtensions | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
+        $Schema = Get-CIPPSchemaExtensions -TenantFilter $TenantFilter | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
         $Text = Set-CIPPReplacementToken -Text $Text -Token '%cippuserschema%' -Value $Schema.id -Escape $EscapeForJson.IsPresent
     }
 

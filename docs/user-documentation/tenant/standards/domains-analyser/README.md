@@ -92,6 +92,8 @@ Both CNAME checks report one of the following. Neither contributes to the score,
 | Unexpected: `<value>` | The CNAME resolves to something CIPP does not recognise.                                                                 |
 | No CNAME              | The record is missing.                                                                                                   |
 
+For GCC High and DoD tenants, enrolment is correct when it points at `enterpriseenrollment-s.manage.microsoft.us` instead. Registration uses the same address in every cloud.
+
 ## Scoring
 
 Custom domains are scored out of a maximum of **160**, and the Score Percentage column is that score expressed as a percentage. Microsoft hosts the DNS for `*.onmicrosoft.com` domains, so DNSSEC and MTA-STS cannot be configured on them: they are left out of the score and those domains are scored out of **140**.

@@ -17,6 +17,7 @@ BeforeAll {
     function Get-CIPPAzDataTableEntity { param($TableName, $Filter, $Property) [pscustomobject]@{ JSON = '{"Name":"Finance DLP","RuleParams":[{"Name":"Finance Rule"}]}' } }
     function ConvertTo-CIPPODataFilterValue { param($Value, $Type) "$Value" }
     function Write-Information { param($MessageData) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
     function Write-LogMessage { param($Headers, $API, $tenant, $message, $Sev, $LogData) }
     function Get-CippException { param($Exception) [pscustomobject]@{ NormalizedError = $Exception.Exception.Message } }
     function Get-NormalizedError { param($Message) "$Message" }

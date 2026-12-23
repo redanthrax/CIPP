@@ -23,9 +23,12 @@ function New-CIPPMFAConnectorToken {
         [switch]$ForceProvision
     )
 
+    $Cloud = Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter
+    $Endpoint = Get-CIPPCloudEndpoint -CloudEnvironment $Cloud
+
     $MFAAppID = '981f26a1-7f43-403b-a875-f8b09b8cd720'
-    $ConnectorResource = 'https://adnotifications.windowsazure.com/StrongAuthenticationService.svc/Connector'
-    $TokenUri = "https://login.microsoftonline.com/$TenantFilter/oauth2/token"
+    $ConnectorResource = "https://$($Endpoint.MfaNotificationHost)/StrongAuthenticationService.svc/Connector"
+    $TokenUri = "$($Endpoint.Authority)/$TenantFilter/oauth2/token"
 
     # Stable, Key-Vault-safe secret name keyed on the tenant GUID (domains contain dots, which KV rejects).
     $GuidPattern = '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$'
@@ -65,6 +68,10 @@ function New-CIPPMFAConnectorToken {
     # Keep retrying the token exchange while Microsoft finishes provisioning a freshly added secret.
     function Get-ConnectorToken {
         param($Secret, [int]$MaxAttempts = 1)
+        # Recheck before every send: the cached marker read above may have been stale.
+        if ((Get-CIPPTenantRequestCloud -TenantFilter $TenantFilter) -cne $Cloud) {
+            throw 'The tenant''s cloud environment changed while the MFA request was prepared; nothing was sent. Try again.'
+        }
         $ClientBody = @{
             resource      = $ConnectorResource
             client_id     = $MFAAppID
@@ -96,7 +103,7 @@ function New-CIPPMFAConnectorToken {
         $CachedSecret = Get-StoredSecret
         if ($CachedSecret) {
             try {
-                return [pscustomobject]@{ AccessToken = (Get-ConnectorToken -Secret $CachedSecret) }
+                return [pscustomobject]@{ AccessToken = (Get-ConnectorToken -Secret $CachedSecret); NotificationHost = $Endpoint.MfaNotificationHost; ServiceHost = $Endpoint.MfaServiceHost }
             } catch [System.UnauthorizedAccessException] {
                 throw
             } catch {
@@ -168,5 +175,5 @@ function New-CIPPMFAConnectorToken {
     $AccessToken = Get-ConnectorToken -Secret $NewSecret -MaxAttempts 20
     Set-StoredSecret -Value $NewSecret
 
-    return [pscustomobject]@{ AccessToken = $AccessToken }
+    return [pscustomobject]@{ AccessToken = $AccessToken; NotificationHost = $Endpoint.MfaNotificationHost; ServiceHost = $Endpoint.MfaServiceHost }
 }

@@ -11,7 +11,7 @@ function Push-ExecJITAdminListAllTenants {
 
     try {
         # Get schema extensions
-        $Schema = Get-CIPPSchemaExtensions | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
+        $Schema = Get-CIPPSchemaExtensions -TenantFilter $DomainName | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
 
         # Query users with JIT Admin enabled using bulk request
         $BulkRequests = [System.Collections.Generic.List[object]]::new()

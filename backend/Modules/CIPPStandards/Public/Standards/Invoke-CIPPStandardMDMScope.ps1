@@ -52,9 +52,10 @@ function Invoke-CIPPStandardMDMScope {
         return
     }
 
-    $StateIsCorrect = ($CurrentInfo.termsOfUseUrl -eq 'https://portal.manage.microsoft.com/TermsofUse.aspx') -and
-    ($CurrentInfo.discoveryUrl -eq 'https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc') -and
-    ($CurrentInfo.complianceUrl -eq 'https://portal.manage.microsoft.com/?portalAction=Compliance') -and
+    $MdmUrls = (Get-CIPPCloudEndpoint -CloudEnvironment (Get-CIPPTenantRequestCloud -TenantFilter $Tenant)).IntuneMdmUrls
+    $StateIsCorrect = ($CurrentInfo.termsOfUseUrl -eq $MdmUrls.termsOfUseUrl) -and
+    ($CurrentInfo.discoveryUrl -eq $MdmUrls.discoveryUrl) -and
+    ($CurrentInfo.complianceUrl -eq $MdmUrls.complianceUrl) -and
     ($CurrentInfo.appliesTo -eq $Settings.appliesTo) -and
     ($Settings.appliesTo -ne 'selected' -or ($CurrentInfo.includedGroups.displayName -contains $Settings.customGroup))
 
@@ -78,9 +79,9 @@ function Invoke-CIPPStandardMDMScope {
                 type         = 'PATCH'
                 AddedHeaders = @{'Accept-Language' = 0 }
                 Body         = @{
-                    'termsOfUseUrl' = 'https://portal.manage.microsoft.com/TermsofUse.aspx'
-                    'discoveryUrl'  = 'https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc'
-                    'complianceUrl' = 'https://portal.manage.microsoft.com/?portalAction=Compliance'
+                    'termsOfUseUrl' = $MdmUrls.termsOfUseUrl
+                    'discoveryUrl'  = $MdmUrls.discoveryUrl
+                    'complianceUrl' = $MdmUrls.complianceUrl
                 } | ConvertTo-Json
             }
 

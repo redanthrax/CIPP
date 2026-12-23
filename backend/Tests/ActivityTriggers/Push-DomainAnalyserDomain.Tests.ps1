@@ -19,6 +19,8 @@ BeforeAll {
     function Resolve-DnsHttpsQuery { param($Domain, $RecordType) }
     function Read-AutoDiscoverRecord { param($Domain) }
     function Test-MtaSts { param($Domain) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) }
+    . (Join-Path $BackendRoot 'Modules/CIPPCore/Public/GraphHelper/Get-CIPPCloudEndpoint.ps1')
 
     function New-MtaSts($Record, $Mode, [bool]$Valid) {
         [pscustomobject]@{
@@ -200,6 +202,40 @@ Describe 'Push-DomainAnalyserDomain' {
             $Result.DMARCActionPolicy | Should -Be 'Quarantine'
             $Result.ScoreExplanation.Finding | Should -Not -Contain 'No DMARC Records Found'
             Should -Invoke Read-DmarcPolicy -Times 1 -Exactly
+        }
+    }
+
+    Context 'Intune enrollment CNAME' {
+        It 'reports <Expected> for a <Cloud> tenant whose CNAME is <Cname>' -ForEach @(
+            @{ Cloud = 'Commercial'; Cname = 'enterpriseenrollment-s.manage.microsoft.com'; Expected = 'Correct' }
+            @{ Cloud = 'Commercial'; Cname = 'enterpriseenrollment.manage.microsoft.com'; Expected = 'Legacy' }
+            @{ Cloud = 'Commercial'; Cname = 'enterpriseenrollment-s.manage.microsoft.us'; Expected = 'Unexpected: enterpriseenrollment-s.manage.microsoft.us' }
+            @{ Cloud = 'USGovHigh'; Cname = 'enterpriseenrollment-s.manage.microsoft.us'; Expected = 'Correct' }
+            @{ Cloud = 'USGovDoD'; Cname = 'enterpriseenrollment-s.manage.microsoft.us'; Expected = 'Correct' }
+            @{ Cloud = 'USGovHigh'; Cname = 'enterpriseenrollment-s.manage.microsoft.com'; Expected = 'Unexpected: enterpriseenrollment-s.manage.microsoft.com' }
+            @{ Cloud = 'USGovHigh'; Cname = 'enterpriseenrollment.manage.microsoft.com'; Expected = 'Unexpected: enterpriseenrollment.manage.microsoft.com' }
+        ) {
+            Mock Get-CIPPTenantRequestCloud { $Cloud }
+            Mock Resolve-DnsHttpsQuery { [pscustomobject]@{ Answer = @([pscustomobject]@{ type = 5; data = "$Cname." }) } } -ParameterFilter { $Domain -like 'enterpriseenrollment.*' }
+
+            Push-DomainAnalyserDomain -Item @{ RowKey = 'contoso.com' } | Out-Null
+
+            ($script:Saved.DomainAnalyser | ConvertFrom-Json).EnterpriseEnrollment | Should -Be $Expected
+            Should -Invoke Get-CIPPTenantRequestCloud -Times 1 -Exactly -ParameterFilter { $TenantFilter -eq 'g1' }
+        }
+
+        It 'expects the commercial target for a domain with no tenant' {
+            Mock Get-CIPPAzDataTableEntity {
+                if ($Name -eq 'Config') { [pscustomobject]@{ Resolver = 'Google' } }
+                else { [pscustomobject]@{ RowKey = 'contoso.com'; PartitionKey = 'TenantDomains'; TenantId = 'NoTenant'; TenantDetails = '' } }
+            }
+            Mock Get-CIPPTenantRequestCloud { 'USGovHigh' }
+            Mock Resolve-DnsHttpsQuery { [pscustomobject]@{ Answer = @([pscustomobject]@{ type = 5; data = 'enterpriseenrollment-s.manage.microsoft.com.' }) } } -ParameterFilter { $Domain -like 'enterpriseenrollment.*' }
+
+            Push-DomainAnalyserDomain -Item @{ RowKey = 'contoso.com' } | Out-Null
+
+            ($script:Saved.DomainAnalyser | ConvertFrom-Json).EnterpriseEnrollment | Should -Be 'Correct'
+            Should -Invoke Get-CIPPTenantRequestCloud -Times 0 -Exactly
         }
     }
 }

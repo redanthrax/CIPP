@@ -107,6 +107,8 @@ BeforeAll {
     }
 
     function Get-CIPPTenantLookup { @{} }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
+    function Test-CIPPCloudFeatureSupport { param($Type, $Name, $CloudEnvironment) $true }
 
     . $FunctionPath
     . (Join-Path $RepoRoot 'Modules/CIPPCore/Public/Get-CIPPTenantPartitionKey.ps1')
@@ -156,6 +158,37 @@ Describe 'Get-CIPPDrift - Intune extra-policy matching (#6347 and Settings Catal
             param($Entity, $TableName)
             $script:RemovedDriftEntities.Add($Entity)
         }
+    }
+
+    It 'leaves BIOS configurations out of the Intune inventory for a GCC High tenant' {
+        $script:RequestedIds = [System.Collections.Generic.List[string]]::new()
+        Mock -CommandName New-GraphBulkRequest -MockWith {
+            param($Requests, $tenantid, $asapp)
+            foreach ($r in $Requests) { $script:RequestedIds.Add($r.id); [pscustomobject]@{ id = $r.id; body = @{ value = @() } } }
+        }
+        Mock -CommandName Get-CIPPTenantAlignment -MockWith { @(New-BaseAlignment -TemplateGuids @()) }
+        Mock -CommandName Get-CIPPTenantRequestCloud -MockWith { 'USGovHigh' }
+        Mock -CommandName Test-CIPPCloudFeatureSupport -MockWith { $Name -ne 'IntuneHardwareConfigurations' }
+
+        $null = Get-CIPPDrift -TenantFilter 'gov.onmicrosoft.us'
+
+        $script:RequestedIds | Should -Not -Contain 'deviceManagement/hardwareConfigurations'
+        $script:RequestedIds | Should -Contain 'deviceManagement/deviceCompliancePolicies'
+    }
+
+    It 'keeps BIOS configurations in the Intune inventory for a commercial tenant' {
+        $script:RequestedIds = [System.Collections.Generic.List[string]]::new()
+        Mock -CommandName New-GraphBulkRequest -MockWith {
+            param($Requests, $tenantid, $asapp)
+            foreach ($r in $Requests) { $script:RequestedIds.Add($r.id); [pscustomobject]@{ id = $r.id; body = @{ value = @() } } }
+        }
+        Mock -CommandName Get-CIPPTenantAlignment -MockWith { @(New-BaseAlignment -TemplateGuids @()) }
+        Mock -CommandName Test-CIPPCloudFeatureSupport -MockWith { $false }
+
+        $null = Get-CIPPDrift -TenantFilter 'contoso.onmicrosoft.com'
+
+        $script:RequestedIds | Should -Contain 'deviceManagement/hardwareConfigurations'
+        Should -Invoke Test-CIPPCloudFeatureSupport -Times 0 -Exactly
     }
 
     It 'does NOT match on the original null-eq-null bug (template and tenant both lack .name)' {

@@ -16,6 +16,7 @@ BeforeAll {
     function New-GraphPOSTRequest { param($uri, $tenantid, $body, $type, $scope, $AsApp) }
     function New-GraphGetRequest { param($uri, $tenantid, $scope, $AsApp, $NoPagination) }
     function Get-GraphToken { param($tenantid, $scope, $AsApp) @{ Authorization = 'Bearer x' } }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
     function New-ExoRequest { param($tenantid, $cmdlet, $cmdParams) }
     function Write-LogMessage { param($headers, $API, $tenant, $message, $sev, $LogData) }
     function Get-CippTable { param($tablename) @{ TableName = $tablename } }

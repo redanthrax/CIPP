@@ -40,7 +40,7 @@ function Invoke-ExecJITAdminEnd {
         }
 
         # Ending before the start has run would let the start grant the roles afterwards with nothing left to remove them
-        $Schema = Get-CIPPSchemaExtensions | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
+        $Schema = Get-CIPPSchemaExtensions -TenantFilter $TenantFilter | Where-Object { $_.id -match '_cippUser' } | Select-Object -First 1
         $User = New-GraphGetRequest -uri "https://graph.microsoft.com/beta/users/$([uri]::EscapeDataString($UserLabel))?`$select=id,userPrincipalName,$($Schema.id)" -tenantid $TenantFilter
         if ($User.($Schema.id).jitAdminEnabled -ne $true) {
             throw [System.ArgumentException]::new("The JIT Admin for $UserLabel has not started yet or has already ended, so nothing was changed.")

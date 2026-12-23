@@ -47,7 +47,17 @@ function New-ExoRequest {
         }
         # -UseCertificate authenticates the app with the SAM certificate instead of the
         # client secret: delegated (refresh token) by default, app-only with -AsApp
-        $token = Get-GraphToken -Tenantid $tenantid -scope "$Resource/.default" -AsApp:$AsApp.IsPresent -UseCertificate:$UseCertificate
+        $TokenResource = $Resource
+        $RequestCloud = Get-CIPPTenantRequestCloud -TenantFilter $tenantid
+        if ($RequestCloud -ceq 'Commercial') {
+            $token = Get-GraphToken -Tenantid $tenantid -scope "$Resource/.default" -AsApp:$AsApp.IsPresent -UseCertificate:$UseCertificate
+        } else {
+            # Government Purview accepts the Exchange Online token; no app there registers the Purview address.
+            if ($Compliance.IsPresent) { $TokenResource = 'https://outlook.office365.com' }
+            $Resource = ConvertTo-CIPPCloudUri -Uri $Resource -CloudEnvironment $RequestCloud
+            # RequireCloud: a cached token may predate a cloud change in another worker.
+            $token = Get-GraphToken -Tenantid $tenantid -scope "$TokenResource/.default" -AsApp:$AsApp.IsPresent -UseCertificate:$UseCertificate -RequireCloud $RequestCloud
+        }
 
         if ($cmdParams) {
             #if cmdParams is a pscustomobject, convert to hashtable, otherwise leave as is
@@ -101,7 +111,7 @@ function New-ExoRequest {
         }
 
         # Compliance API trickery. Capture Location headers on redirect, extract subdomain and prepend to compliance URL
-        if ($Compliance.IsPresent) {
+        if ($Compliance.IsPresent -and $RequestCloud -ceq 'Commercial') {
             if (!$Tenant.ComplianceUrl) {
                 Write-Verbose "Getting Compliance URL for $($tenant.defaultDomainName)"
                 $URL = "$Resource/adminapi/$ApiVersion/$($tenant.customerId)/EXOBanner('AutogenSession')?Version=$ModuleVersion"
@@ -143,6 +153,7 @@ function New-ExoRequest {
                     do {
                         $Return = Invoke-CIPPRestMethod -Uri $URL -Method POST -Body $ExoBody -Headers $Headers -ContentType 'application/json; charset=utf-8'
                         $URL = $Return.'@odata.nextLink'
+                        if ($URL -and $RequestCloud -cne 'Commercial') { $URL = ConvertTo-CIPPCloudUri -Uri $URL -CloudEnvironment $RequestCloud }
                         [PSCustomObject]@{ Value = $Return.value }
                     } until ($null -eq $URL)
                     return
@@ -158,6 +169,7 @@ function New-ExoRequest {
 
                     $Return = Invoke-CIPPRestMethod @ExoRequestParams -ResponseHeadersVariable ResponseHeaders
                     $URL = $Return.'@odata.nextLink'
+                    if ($URL -and $RequestCloud -cne 'Commercial') { $URL = ConvertTo-CIPPCloudUri -Uri $URL -CloudEnvironment $RequestCloud }
                     $Return
                 } until ($null -eq $URL)
 

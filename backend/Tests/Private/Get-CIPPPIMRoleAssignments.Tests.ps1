@@ -19,6 +19,7 @@ BeforeAll {
     function New-CIPPDbRequest { param($TenantFilter, $Type, $Fields) }
     function Get-Tenants { param($TenantFilter) }
     function Get-CIPPPartnerTenantList { }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) 'Commercial' }
 
     . (Join-Path (Split-Path -Parent $FunctionPath) 'Get-CIPPForeignPrincipalInfo.ps1')
     . $FunctionPath

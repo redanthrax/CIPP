@@ -52,7 +52,7 @@ function Invoke-ExecSendPush {
         # OTP verification is a two-call handshake against the modernized StrongAuthenticationService host
         # (the adnotifications host only supports push): Begin with SyncCall=false so no push is sent, then
         # End with the typed code in AdditionalAuthData, keyed to the returned SessionId.
-        $StrongAuthUri = 'https://strongauthenticationservice.auth.microsoft.com/StrongAuthenticationService.svc/Connector'
+        $StrongAuthUri = "https://$($Connector.ServiceHost)/StrongAuthenticationService.svc/Connector"
         $ContextId = (New-Guid).Guid
         $BeginXML = @"
 <BeginTwoWayAuthenticationRequest>
@@ -102,7 +102,7 @@ function Invoke-ExecSendPush {
 <Lcid>en-us</Lcid><AuthenticationMethodId>PhoneAppNotification</AuthenticationMethodId><AuthenticationMethodProperties xmlns:a="http://schemas.microsoft.com/2003/10/Serialization/Arrays"><a:KeyValueOfstringstring><a:Key>OverrideVoiceOtp</a:Key><a:Value>false</a:Value></a:KeyValueOfstringstring></AuthenticationMethodProperties><ContextId>$ContextId</ContextId>
 <SyncCall>true</SyncCall><RequireUserMatch>true</RequireUserMatch><CallerName>radius</CallerName><CallerIP>UNKNOWN:</CallerIP></BeginTwoWayAuthenticationRequest>
 "@
-        $obj = Invoke-RestMethod -Uri 'https://adnotifications.windowsazure.com/StrongAuthenticationService.svc/Connector//BeginTwoWayAuthentication' -Method POST -Headers $ClientHeaders -Body $XML -ContentType 'application/xml'
+        $obj = Invoke-RestMethod -Uri "https://$($Connector.NotificationHost)/StrongAuthenticationService.svc/Connector//BeginTwoWayAuthentication" -Method POST -Headers $ClientHeaders -Body $XML -ContentType 'application/xml'
         $ResultValue = $obj.BeginTwoWayAuthenticationResponse.result.value
 
         if ($obj.BeginTwoWayAuthenticationResponse.AuthenticationResult -eq $true) {

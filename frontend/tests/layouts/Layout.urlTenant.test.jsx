@@ -8,6 +8,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(state.search),
 }))
 vi.mock('react-redux', () => ({ useDispatch: () => () => {} }))
+vi.mock('../../src/hooks/use-tenant-cloud', () => ({
+  useTenantCloudEnvironment: () => 'Commercial',
+}))
 vi.mock('../../src/hooks/use-settings', () => ({
   useSettings: () => ({
     currentTenant: state.currentTenant,

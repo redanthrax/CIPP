@@ -12,6 +12,7 @@ BeforeAll {
     function Get-CIPPForeignPrincipalInfo { param($TenantFilter, $Assignments) }
     function Add-CIPPDbItem { param($TenantFilter, $Type, $Data, [switch]$AddCount, [switch]$ClearOnEmpty) }
     function Write-LogMessage { param($API, $tenant, $message, $sev, $LogData) }
+    function Get-CIPPTenantRequestCloud { param($TenantFilter) }
 
     . (Join-Path $RepoRoot 'Modules/CIPPDB/Public/DBCache/Set-CIPPDBCacheRoleAssignments.ps1')
 }
@@ -19,6 +20,7 @@ BeforeAll {
 Describe 'Set-CIPPDBCacheRoleAssignments' {
     BeforeEach {
         Mock Write-LogMessage {}
+        Mock Get-CIPPTenantRequestCloud { 'Commercial' }
         Mock New-GraphBulkRequest { @() }
         Mock New-GraphPOSTRequest { [pscustomobject]@{ value = @() } }
         Mock New-GraphGetRequest {
@@ -49,5 +51,16 @@ Describe 'Set-CIPPDBCacheRoleAssignments' {
         Set-CIPPDBCacheRoleAssignments -TenantFilter 'contoso.com'
 
         @($script:Written).Count | Should -Be 2
+    }
+
+    It 'reads role assignments from v1.0 for a commercial tenant and beta for a government tenant' {
+        Mock Get-CIPPForeignPrincipalInfo { @{} }
+
+        Set-CIPPDBCacheRoleAssignments -TenantFilter 'contoso.com'
+        Should -Invoke New-GraphGetRequest -Times 1 -Exactly -ParameterFilter { $uri -like 'https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments?*principalOrganizationId*' }
+
+        Mock Get-CIPPTenantRequestCloud { 'USGovHigh' }
+        Set-CIPPDBCacheRoleAssignments -TenantFilter 'gov.us'
+        Should -Invoke New-GraphGetRequest -Times 1 -Exactly -ParameterFilter { $uri -like 'https://graph.microsoft.com/beta/roleManagement/directory/roleAssignments?*principalOrganizationId*' }
     }
 }
